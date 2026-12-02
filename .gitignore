@@ -1,0 +1,6 @@
+local/.api-key
+apps/docai/certs/*.crt
+__pycache__/
+.DS_Store
+*.pyc
+.env

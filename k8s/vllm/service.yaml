@@ -1,0 +1,41 @@
+# In-cluster endpoint: http://vllm-qwen35-9b.llm.svc.cluster.local:8000/v1
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-qwen35-9b
+  namespace: llm
+  labels:
+    app: vllm-qwen35-9b
+spec:
+  type: ClusterIP
+  selector:
+    app: vllm-qwen35-9b
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+# External endpoint via Azure Load Balancer.
+# Defaults to an INTERNAL (VNet-only) IP. To get a public IP, remove the
+# azure-load-balancer-internal annotation and set loadBalancerSourceRanges
+# to your office/VPN CIDRs.
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-qwen35-9b-lb
+  namespace: llm
+  labels:
+    app: vllm-qwen35-9b
+  annotations:
+    service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    service.beta.kubernetes.io/azure-load-balancer-health-probe-request-path: /health
+spec:
+  type: LoadBalancer
+  # loadBalancerSourceRanges:
+  #   - 203.0.113.0/24
+  selector:
+    app: vllm-qwen35-9b
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

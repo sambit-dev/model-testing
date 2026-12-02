@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vllm-qwen35-config
+  namespace: llm
+data:
+  MODEL_ID: "Qwen/Qwen3.5-9B"
+  SERVED_MODEL_NAME: "qwen3.5-9b"
+  # A100 80GB: 32768 is comfortable (model supports far more; raise if you need it).
+  # A10 24GB: drop to 8192 and GPU_MEMORY_UTILIZATION to 0.92.
+  MAX_MODEL_LEN: "32768"
+  GPU_MEMORY_UTILIZATION: "0.90"
+  MAX_NUM_SEQS: "64"
+  DTYPE: "bfloat16"
+  HF_HOME: "/models/hf-cache"
+  HF_HUB_ENABLE_HF_TRANSFER: "0"
+  VLLM_LOGGING_LEVEL: "INFO"

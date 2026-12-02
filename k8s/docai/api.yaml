@@ -1,0 +1,98 @@
+# DocAI API + web UI: upload -> OCR -> chunk/embed -> Qdrant; questions -> Qwen3.5-9B.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: docai-data
+  namespace: docai
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: docai-api
+  namespace: docai
+  labels:
+    app: docai-api
+spec:
+  replicas: 1                 # metadata lives in SQLite on an RWO volume -> single replica
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: docai-api
+  template:
+    metadata:
+      labels:
+        app: docai-api
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      containers:
+        - name: api
+          image: docai-api:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: docai-config
+          env:
+            - name: LLM_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: docai-secrets
+                  key: LLM_API_KEY
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              memory: 3Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: docai-data
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: docai-api
+  namespace: docai
+  labels:
+    app: docai-api
+spec:
+  selector:
+    app: docai-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

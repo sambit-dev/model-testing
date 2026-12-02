@@ -1,0 +1,19 @@
+# Selectorless Service: traffic goes to the endpoints in endpointslice.yaml.tmpl
+# (vLLM running on the Mac host), not to a pod.
+#   in-cluster: http://vllm-qwen35-9b.llm.svc.cluster.local:8000/v1   (same as AKS)
+#   from Mac:   http://localhost:8080/v1   (NodePort 30080 -> kind port mapping)
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-qwen35-9b
+  namespace: llm
+  labels:
+    app: vllm-qwen35-9b
+spec:
+  type: NodePort
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8000
+      targetPort: 8000
+      nodePort: 30080

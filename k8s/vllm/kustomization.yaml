@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: llm
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+# The vllm-secrets Secret is created by scripts/deploy.sh (never commit keys).
+images:
+  - name: vllm/vllm-openai
+    # Qwen3.5 needs a recent vLLM release. Pin to a version that lists
+    # Qwen3.5 support in its release notes (https://github.com/vllm-project/vllm/releases).
+    newTag: v0.17.1

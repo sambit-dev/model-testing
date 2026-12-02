@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: docai
+resources:
+  - namespace.yaml
+  - configmap.yaml
+  - qdrant.yaml
+  - api.yaml
+# The docai-secrets Secret (LLM_API_KEY) is created by local/docai-up.sh.
+images:
+  - name: docai-api
+    newTag: 0.1.0
+    # For AKS, push to your registry and set e.g.:
+    # newName: <your-acr>.azurecr.io/docai-api

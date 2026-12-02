@@ -1,0 +1,12 @@
+# Persistent cache for model weights so restarts don't re-download (~20 GB).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vllm-model-cache
+  namespace: llm
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: managed-csi-premium     # AKS built-in Premium SSD class
+  resources:
+    requests:
+      storage: 100Gi
