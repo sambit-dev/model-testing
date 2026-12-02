@@ -71,30 +71,8 @@ BASE_URL=http://localhost:8080 ./scripts/test.sh
 If vllm-metal can't load Qwen3.5, use `BACKEND=mlx ./local/start-model.sh` (mlx_lm.server; no API key enforced, and requests must use the MLX model id: `MODEL=mlx-community/Qwen3.5-9B-8bit ./scripts/test.sh`).
 The API key is generated into `local/.api-key` (mode 600).
 
-## DocAI – document OCR + Q&A app
-Upload documents, extract their text (OCR), and ask questions answered by Qwen3.5-9B with page citations.
-
-```
-browser ──> docai-api (FastAPI + web UI)           namespace: docai
-              ├─ extract: PDF text layer | Tesseract (eng+ara) | Qwen vision
-              ├─ chunk + embed (multilingual MiniLM, in-pod, CPU)
-              ├─ Qdrant StatefulSet (vectors)       qdrant.docai:6333
-              └─ answers ──> vllm-qwen35-9b.llm:8000/v1   (local: Mac GPU; AKS: GPU pod)
-```
-
-| Path | What |
-|---|---|
-| `apps/docai/` | App source, `Dockerfile` (Tesseract + baked embedding model) |
-| `apps/docai/certs/` | Optional extra root CAs trusted in the image (corporate TLS proxy) |
-| `k8s/docai/` | Kustomize: namespace, configmap, Qdrant StatefulSet, API Deployment/PVC/Service |
-| `local/docai-up.sh` | Build → `kind load` → apply → http://localhost:3001 |
-
-**Extraction modes** (chosen per upload): *Auto* uses the PDF text layer and falls back to Tesseract for scanned pages and images; *Tesseract* forces OCR; *Qwen vision* sends each page image to the model (best for tables and messy scans, ~10 s/page).
-Supported: PDF, PNG/JPG/TIFF/BMP/WebP, DOCX, TXT/MD/CSV, up to 50 MB.
-
-**API** (all under `/api`): `POST /documents` (multipart `files`, `ocr_mode`), `GET /documents`, `GET /documents/{id}/text`, `GET /documents/{id}/file`, `POST /documents/{id}/reprocess`, `DELETE /documents/{id}`, `POST /ask` (SSE stream: `sources`, `token`, `done`), `GET /status`.
-
-**On AKS:** push the image to ACR, set `newName` in `k8s/docai/kustomization.yaml`, create the `docai-secrets` Secret with `LLM_API_KEY`, `kubectl apply -k k8s/docai`, and expose `svc/docai-api` through an ingress with TLS. The app has no login of its own: put it behind your SSO (e.g. ingress + oauth2-proxy / Entra ID) before sharing it.
+## Apps using this model
+- **DocAI** (document OCR + Q&A with page citations) lives in its own repo: https://github.com/sambit-dev/docai. It calls `vllm-qwen35-9b.llm:8000/v1` and reads the local API key from `../model-testing/local/.api-key`, so check it out next to this repo.
 
 ## Exposure
 | Service | Type | Reach |
