@@ -65,11 +65,17 @@ curl -fsSL https://raw.githubusercontent.com/vllm-project/vllm-metal/main/instal
 ./local/deploy.sh                        # Service + EndpointSlice, checks localhost:8080
 BASE_URL=http://localhost:8080 ./scripts/test.sh
 ./scripts/ask.sh "your prompt"           # one-off prompt from the terminal
-./local/open-ui.sh                       # Open WebUI chat in the browser: http://localhost:3000
+./local/open-ui.sh                       # Open WebUI chat in the browser: http://localhost:3000 (with web search and memory)
 ./local/teardown.sh                      # delete cluster, stop Colima
 ```
 If vllm-metal can't load Qwen3.5, use `BACKEND=mlx ./local/start-model.sh` (mlx_lm.server; no API key enforced, and requests must use the MLX model id: `MODEL=mlx-community/Qwen3.5-9B-8bit ./scripts/test.sh`).
 The API key is generated into `local/.api-key` (mode 600).
+
+**Web search in the chat:** Open WebUI gives the model `search_web` / `fetch_url` tools (DuckDuckGo search library, automatic fallback across engines, no API key) and the model decides per question whether to use them. The web search toggle under the chat box is on by default; switch it off for offline-only answers. `open-ui.sh` builds a CA bundle (macOS roots + the corporate Netskope root, if present) into the `ca-bundle` ConfigMap so the pod can reach the internet through the TLS-inspecting proxy, and applies the settings through the admin API because Open WebUI keeps its settings in its database.
+
+**Memory in the chat:** the chatbot learns durable facts and preferences about you. During a chat the model can save or look up memories with its memory tools; after every turn a background review (another Qwen call, ~30–40 s of GPU time) extracts lasting preferences from the conversation, skipping one-off details and secrets. Saved memories are added to the context of every new chat. Review, edit or delete them in **Settings > Personalization > Memory**, where you can also switch memory off. To review less often, raise `MEMORIES_REVIEW_INTERVAL_TURNS` in `k8s/local/open-webui.yaml` and the matching value in `local/open-ui.sh`.
+
+**Login:** Open WebUI requires a login. The admin is `admin@localhost`, with the password in `local/.webui-admin-password` (generated, mode 600, not committed). Sign-up is off, and the UI listens only on this Mac.
 
 ## Apps using this model
 - **DocAI** (document OCR + Q&A with page citations) lives in its own repo: https://github.com/sambit-dev/docai. It calls `vllm-qwen35-9b.llm:8000/v1` and reads the local API key from `../model-testing/local/.api-key`, so check it out next to this repo.

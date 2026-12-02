@@ -1,6 +1,7 @@
 # Open WebUI chat interface in the local cluster, talking to the model through
 # the vllm-qwen35-9b Service. Open with: ./local/open-ui.sh  ->  http://localhost:3000
-# Login is disabled (WEBUI_AUTH=False) because this is a local, single-user setup.
+# Login is on (local only, sign-up off). Admin: admin@localhost, password in
+# local/.webui-admin-password.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -49,9 +50,46 @@ spec:
             - name: ENABLE_OLLAMA_API
               value: "False"
             - name: WEBUI_AUTH
+              value: "True"
+            - name: ENABLE_SIGNUP
               value: "False"
+            - name: WEBUI_SECRET_KEY          # stable session-signing key: restarts don't log you out
+              valueFrom:
+                secretKeyRef:
+                  name: open-webui-secrets
+                  key: WEBUI_SECRET_KEY
             - name: DEFAULT_MODELS
               value: qwen3.5-9b
+            # Web search: the model gets search_web/fetch_url tools (native tool calling)
+            # and decides per question whether to use them. These env values only seed a
+            # fresh database; local/open-ui.sh applies the same settings to an existing one.
+            - name: ENABLE_WEB_SEARCH
+              value: "True"
+            - name: WEB_SEARCH_ENGINE
+              value: duckduckgo              # ddgs, backend "auto": falls back across engines, no API key
+            - name: WEB_SEARCH_RESULT_COUNT
+              value: "5"
+            - name: DEFAULT_MODEL_METADATA
+              value: '{"capabilities": {"web_search": true}, "defaultFeatureIds": ["web_search"]}'
+            # Memory: the model saves/recalls facts about you with memory tools, saved memories
+            # are added to every chat's context, and a background review after each turn
+            # extracts durable preferences from the conversation (Settings > Personalization).
+            # Seeds a fresh database only; local/open-ui.sh applies it to an existing one.
+            - name: ENABLE_MEMORIES
+              value: "True"
+            - name: ENABLE_MEMORY_SYSTEM_CONTEXT
+              value: "True"
+            - name: ENABLE_MEMORY_BACKGROUND_REVIEW
+              value: "True"
+            - name: MEMORIES_REVIEW_INTERVAL_TURNS
+              value: "1"
+            # Trust roots incl. the corporate TLS-inspection CA (ConfigMap built by local/open-ui.sh).
+            - name: SSL_CERT_FILE
+              value: /etc/ssl/custom/ca-bundle.pem
+            - name: REQUESTS_CA_BUNDLE
+              value: /etc/ssl/custom/ca-bundle.pem
+            - name: CURL_CA_BUNDLE
+              value: /etc/ssl/custom/ca-bundle.pem
           resources:
             requests:
               cpu: 250m
@@ -68,10 +106,16 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /app/backend/data
+            - name: ca-bundle
+              mountPath: /etc/ssl/custom
+              readOnly: true
       volumes:
         - name: data
           persistentVolumeClaim:
             claimName: open-webui-data
+        - name: ca-bundle
+          configMap:
+            name: ca-bundle
 ---
 apiVersion: v1
 kind: Service
