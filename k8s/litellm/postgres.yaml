@@ -1,0 +1,61 @@
+# Postgres for LiteLLM: virtual keys, per-app budgets and spend logs.
+# Password: Secret litellm-secrets/DB_PASSWORD (local/deploy-llmops.sh).
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: litellm-postgres
+  namespace: llm
+  labels:
+    app: litellm-postgres
+spec:
+  serviceName: litellm-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: litellm-postgres
+  template:
+    metadata:
+      labels:
+        app: litellm-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          env:
+            - { name: POSTGRES_DB, value: litellm }
+            - { name: POSTGRES_USER, value: litellm }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: litellm-secrets, key: DB_PASSWORD }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "litellm", "-d", "litellm"]
+            periodSeconds: 10
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm-postgres
+  namespace: llm
+spec:
+  selector:
+    app: litellm-postgres
+  ports:
+    - { name: postgres, port: 5432, targetPort: postgres }

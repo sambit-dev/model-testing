@@ -1,0 +1,84 @@
+# Langfuse (chart langfuse/langfuse 2.3.x, Langfuse v4) for the local kind cluster.
+# Installed by local/deploy-llmops.sh into namespace "langfuse", release "langfuse".
+# UI: ./local/open-langfuse.sh -> http://localhost:3001
+#
+# Secrets: the chart generates and keeps salt, encryption key, NextAuth secret and the
+# Postgres / Valkey / S3 passwords. The admin login and the project API keys LiteLLM
+# uses are created at first start from Secret langfuse-init (LANGFUSE_INIT_*), which
+# deploy-llmops.sh fills from local/.secrets/.
+langfuse:
+  nextauth:
+    url: http://localhost:3001
+  features:
+    telemetryEnabled: false        # keep everything on this machine
+    signUpDisabled: true
+  # Docker Hub copies of the images: the corporate TLS proxy breaks pulls from
+  # docker.langfuse.com (the chart default) inside the cluster.
+  web:
+    image:
+      registry: docker.io
+    resources:
+      requests: { cpu: 100m, memory: 512Mi }
+      limits: { memory: 1536Mi }
+  worker:
+    image:
+      registry: docker.io
+    resources:
+      requests: { cpu: 100m, memory: 384Mi }
+      limits: { memory: 1Gi }
+  additionalEnv:
+    # Headless initialisation: org, project, API keys and admin user, created once.
+    - name: LANGFUSE_INIT_ORG_ID
+      value: dge-ai
+    - name: LANGFUSE_INIT_ORG_NAME
+      value: DGE AI (local)
+    - name: LANGFUSE_INIT_PROJECT_ID
+      value: llm-gateway
+    - name: LANGFUSE_INIT_PROJECT_NAME
+      value: LLM Gateway
+    - name: LANGFUSE_INIT_USER_EMAIL
+      value: admin@localhost.local
+    - name: LANGFUSE_INIT_USER_NAME
+      value: Admin
+    - name: LANGFUSE_INIT_USER_PASSWORD
+      valueFrom: { secretKeyRef: { name: langfuse-init, key: admin-password } }
+    - name: LANGFUSE_INIT_PROJECT_PUBLIC_KEY
+      valueFrom: { secretKeyRef: { name: langfuse-init, key: public-key } }
+    - name: LANGFUSE_INIT_PROJECT_SECRET_KEY
+      valueFrom: { secretKeyRef: { name: langfuse-init, key: secret-key } }
+
+postgresql:
+  storage:
+    requestedSize: 2Gi
+    className: standard
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+redis:
+  dataStorage:
+    requestedSize: 1Gi
+    className: standard
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+s3:
+  allInOne:
+    data:
+      size: 5Gi
+      storageClass: standard
+    resources:
+      requests: { cpu: 100m, memory: 256Mi }
+      limits: { memory: 1Gi }
+
+# External single-node ClickHouse from k8s/langfuse/clickhouse.yaml (no operator/Keeper).
+clickhouse:
+  deploy: false
+  host: clickhouse.langfuse.svc.cluster.local
+  auth:
+    username: default
+    existingSecret: langfuse-clickhouse
+    existingSecretKey: password
+  cluster:
+    enabled: false                 # CLICKHOUSE_CLUSTER_ENABLED=false: no ON CLUSTER DDL

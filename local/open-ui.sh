@@ -17,8 +17,11 @@ $K create secret generic open-webui-secrets \
   --from-literal=WEBUI_SECRET_KEY="$(cat local/.webui-secret-key)" \
   --dry-run=client -o yaml | $K apply -f -
 
-$K create secret generic vllm-secrets \
-  --from-literal=VLLM_API_KEY="$(cat local/.api-key)" \
+# Open WebUI reaches the model through LiteLLM with its own virtual key (local/deploy-llmops.sh).
+LITELLM_KEY_FILE=local/.secrets/litellm-key-open-webui
+[[ -s $LITELLM_KEY_FILE ]] || { echo "$LITELLM_KEY_FILE missing: run ./local/deploy-llmops.sh first"; exit 1; }
+$K create secret generic open-webui-litellm \
+  --from-literal=LITELLM_API_KEY="$(cat "$LITELLM_KEY_FILE")" \
   --dry-run=client -o yaml | $K apply -f -
 
 # CA bundle for outbound HTTPS from the pod: macOS system roots + the corporate
@@ -39,15 +42,18 @@ $K rollout status deploy/open-webui --timeout=15m
 
 # The env vars in the manifest only seed a fresh database; Open WebUI keeps settings
 # in its DB, so apply the web search settings through the admin API as well (idempotent).
-echo ">> Applying login, web search and memory settings"
+echo ">> Applying model connection, login, web search and memory settings"
 { printf 'ADMIN_PASSWORD = "%s"\n' "$(cat local/.webui-admin-password)"
+  printf 'LITELLM_KEY = "%s"\n' "$(cat "$LITELLM_KEY_FILE")"
   cat <<'PY'
 import json, urllib.error, urllib.request
 
 BASE = "http://localhost:8080/api/v1"
 
 def call(path, body=None, token=None):
-    req = urllib.request.Request(BASE + path, data=None if body is None else json.dumps(body).encode(),
+    # Paths starting with /openai are app-level routes, not under /api/v1.
+    url = ("http://localhost:8080" if path.startswith("/openai") else BASE) + path
+    req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
                                  method="GET" if body is None else "POST")
     req.add_header("Content-Type", "application/json")
     if token:
@@ -61,6 +67,14 @@ try:
 except urllib.error.HTTPError:
     # Fresh database: the first account to sign up becomes the admin.
     token = call("/auths/signup", {**ADMIN, "name": "Admin"})["token"]
+
+# Model connection: the LiteLLM gateway (stored in the DB, so set it here too).
+LITELLM_URL = "http://litellm.llm.svc.cluster.local:4000/v1"
+conn = call("/openai/config", token=token)
+conn.update({"ENABLE_OPENAI_API": True, "OPENAI_API_BASE_URLS": [LITELLM_URL],
+             "OPENAI_API_KEYS": [LITELLM_KEY], "OPENAI_API_CONFIGS": {}})
+call("/openai/config/update", conn, token)
+print(f"   model connection: {LITELLM_URL} (LiteLLM key open-webui)")
 
 admin = call("/auths/admin/config", token=token)
 admin.update({"ENABLE_SIGNUP": False, "WEBUI_URL": "http://localhost:3000"})

@@ -77,6 +77,39 @@ The API key is generated into `local/.api-key` (mode 600).
 
 **Login:** Open WebUI requires a login. The admin is `admin@localhost`, with the password in `local/.webui-admin-password` (generated, mode 600, not committed). Sign-up is off, and the UI listens only on this Mac.
 
+## LLM gateway (LiteLLM) and tracing (Langfuse), local
+Apps don't call vLLM directly: they go through **LiteLLM**, which gives each app its own virtual key and traces every call to **Langfuse**.
+
+```
+Open WebUI ─┐  key open-webui (+ user email, chat id)
+ITSM asst. ─┼─> LiteLLM  litellm.llm:4000/v1 ──> vllm-qwen35-9b.llm:8000 (Mac GPU)
+other apps ─┘  key per app       │
+                                 └─ every request/response ──> Langfuse (namespace langfuse)
+```
+
+```bash
+./local/deploy-llmops.sh   # Langfuse + ClickHouse + LiteLLM + Postgres, creates the app keys
+./local/open-ui.sh         # re-run once: switches Open WebUI's stored connection to LiteLLM
+./local/open-llmops.sh     # LiteLLM UI http://localhost:4000/ui, Langfuse http://localhost:3001
+```
+- **Model name stays `qwen3.5-9b`**; base URL `http://litellm.llm.svc.cluster.local:4000/v1`. Request params such as `chat_template_kwargs` pass through to vLLM.
+- **Keys** (generated into `local/.secrets/`, mode 700, not committed): `litellm-key-open-webui`, `litellm-key-itsm`, the LiteLLM master key (UI login `admin`), and the Langfuse admin password (login `admin@localhost.local`). Add a key for a new app in the LiteLLM UI, or with `ensure_key` in `deploy-llmops.sh`.
+- **In Langfuse** (project *LLM Gateway*): each trace is tagged with its app (`app:open-webui`, `app:itsm`; set in the key metadata) and records the key alias and token usage. For Open WebUI the signed-in user's email is the trace user and each chat is a session (`ENABLE_FORWARD_USER_INFO_HEADERS`, chat id sent as `X-LiteLLM-Session-Id`).
+- **Langfuse v4** (chart `langfuse/langfuse` 2.3.2, `k8s/langfuse/values.yaml`) with its bundled Postgres, Valkey and SeaweedFS. ClickHouse runs as a single-node StatefulSet (`k8s/langfuse/clickhouse.yaml`) instead of the chart's operator + Keeper setup. Images come from Docker Hub because the corporate TLS proxy breaks pulls from `docker.langfuse.com`.
+- The Colima VM needs about 16 GB with everything deployed (`setup-cluster.sh` creates it that size).
+
+## Evals
+`evals/` measures the local model through LiteLLM (virtual key `evals`, traces tagged `app:evals`):
+```bash
+./local/open-llmops.sh                 # LiteLLM :4000 and Langfuse :3001 must be reachable
+./evals/run.sh all                     # ~40 min on the Mac GPU; or: app | bench | load
+./evals/run.sh all --limit 2           # smoke run
+```
+- **app**: ITSM template drafting (20 cases, using the assistant's own prompt, tool and validator from `../itsm`) and chatbot Q&A in English and Arabic (20 cases, thinking off and on, judged by Qwen itself). They run as Langfuse dataset experiments (`itsm-templates`, `chatbot-qa`), so runs can be compared in Langfuse under *Datasets*. Test cases: `evals/data/*.jsonl`.
+- **bench**: lm-evaluation-harness `gsm8k_cot_zeroshot`, `ifeval`, `arc_challenge_chat`, 50 samples each, thinking off.
+- **load**: streaming speed at 1/4/8 concurrent requests, through LiteLLM and directly to vLLM.
+- Output: `evals/results/<timestamp>/summary.md` plus raw JSON (not committed). Open WebUI and ITSM are slow while evals run.
+
 ## Apps using this model
 - **DocAI** (document OCR + Q&A with page citations) lives in its own repo: https://github.com/sambit-dev/docai. It calls `vllm-qwen35-9b.llm:8000/v1` and reads the local API key from `../model-testing/local/.api-key`, so check it out next to this repo.
 

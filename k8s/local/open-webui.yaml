@@ -1,5 +1,5 @@
 # Open WebUI chat interface in the local cluster, talking to the model through
-# the vllm-qwen35-9b Service. Open with: ./local/open-ui.sh  ->  http://localhost:3000
+# the LiteLLM gateway (litellm.llm:4000), traced in Langfuse. Open with: ./local/open-ui.sh  ->  http://localhost:3000
 # Login is on (local only, sign-up off). Admin: admin@localhost, password in
 # local/.webui-admin-password.
 apiVersion: v1
@@ -40,13 +40,22 @@ spec:
             - name: http
               containerPort: 8080
           env:
+            # Model access goes through the LiteLLM gateway (k8s/litellm), which traces every
+            # call to Langfuse. Key: LiteLLM virtual key "open-webui" (local/deploy-llmops.sh).
+            # Seeds a fresh database only; local/open-ui.sh applies it to an existing one.
             - name: OPENAI_API_BASE_URL
-              value: http://vllm-qwen35-9b.llm.svc.cluster.local:8000/v1
+              value: http://litellm.llm.svc.cluster.local:4000/v1
             - name: OPENAI_API_KEY
               valueFrom:
                 secretKeyRef:
-                  name: vllm-secrets
-                  key: VLLM_API_KEY
+                  name: open-webui-litellm
+                  key: LITELLM_API_KEY
+            # Send the signed-in user and chat to LiteLLM: the email becomes the Langfuse user
+            # (LiteLLM user_header_name) and each chat one Langfuse session.
+            - name: ENABLE_FORWARD_USER_INFO_HEADERS
+              value: "True"
+            - name: FORWARD_SESSION_INFO_HEADER_CHAT_ID
+              value: X-LiteLLM-Session-Id
             - name: ENABLE_OLLAMA_API
               value: "False"
             - name: WEBUI_AUTH
