@@ -5,3 +5,7 @@ __pycache__/
 .env
 local/.webui-admin-password
 local/.webui-secret-key
+local/.secrets/
+evals/results/
+evals/.venv/
+evals/*.log

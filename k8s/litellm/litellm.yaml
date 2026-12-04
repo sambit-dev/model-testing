@@ -1,0 +1,119 @@
+# LiteLLM proxy: the single entry point to the model for every app in the cluster.
+#   apps -> http://litellm.llm.svc.cluster.local:4000/v1  (model "qwen3.5-9b", per-app virtual key)
+#        -> vllm-qwen35-9b.llm:8000 (vLLM on the Mac GPU locally, the GPU pod on AKS)
+# Every request is traced to Langfuse (project "LLM Gateway") with the app's key alias,
+# tags and, for Open WebUI, the signed-in user's email as the Langfuse user.
+# Secrets (litellm-secrets, created by local/deploy-llmops.sh): LITELLM_MASTER_KEY,
+# LITELLM_SALT_KEY, DB_PASSWORD, VLLM_API_KEY, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: litellm-config
+  namespace: llm
+data:
+  config.yaml: |
+    model_list:
+      - model_name: qwen3.5-9b                     # same name the apps already use
+        litellm_params:
+          model: hosted_vllm/qwen3.5-9b            # vLLM's OpenAI API; passes chat_template_kwargs through
+          api_base: http://vllm-qwen35-9b.llm.svc.cluster.local:8000/v1
+          api_key: os.environ/VLLM_API_KEY
+          timeout: 600
+        model_info:
+          max_input_tokens: 32768
+          supports_function_calling: true
+          supports_reasoning: true
+
+    litellm_settings:
+      success_callback: ["langfuse"]
+      failure_callback: ["langfuse"]
+      langfuse_default_tags: ["user_api_key_alias"]  # adds tag user_api_key_alias:<app> next to the key's app:<app> tag
+      request_timeout: 600
+      drop_params: false
+      turn_off_message_logging: false              # full prompts/completions go to Langfuse (local only)
+
+    general_settings:
+      master_key: os.environ/LITELLM_MASTER_KEY
+      database_url: os.environ/DATABASE_URL
+      # Open WebUI forwards the signed-in user (ENABLE_FORWARD_USER_INFO_HEADERS); becomes
+      # the end user in LiteLLM spend logs and the user in Langfuse.
+      user_header_name: X-OpenWebUI-User-Email
+      store_model_in_db: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: litellm
+  namespace: llm
+  labels:
+    app: litellm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: litellm
+  template:
+    metadata:
+      labels:
+        app: litellm
+      annotations:
+        checksum/config: "set-by-deploy-script"
+    spec:
+      containers:
+        - name: litellm
+          image: ghcr.io/berriai/litellm:v1.112.1
+          args: ["--config", "/etc/litellm/config.yaml", "--port", "4000", "--num_workers", "1"]
+          env:
+            - name: LITELLM_MASTER_KEY
+              valueFrom: { secretKeyRef: { name: litellm-secrets, key: LITELLM_MASTER_KEY } }
+            - name: LITELLM_SALT_KEY                # encrypts credentials stored in the DB
+              valueFrom: { secretKeyRef: { name: litellm-secrets, key: LITELLM_SALT_KEY } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: litellm-secrets, key: DB_PASSWORD } }
+            - name: DATABASE_URL
+              value: postgresql://litellm:$(DB_PASSWORD)@litellm-postgres.llm.svc.cluster.local:5432/litellm
+            - name: VLLM_API_KEY
+              valueFrom: { secretKeyRef: { name: litellm-secrets, key: VLLM_API_KEY } }
+            - name: LANGFUSE_HOST
+              value: http://langfuse-web.langfuse.svc.cluster.local:3000
+            - name: LANGFUSE_PUBLIC_KEY
+              valueFrom: { secretKeyRef: { name: litellm-secrets, key: LANGFUSE_PUBLIC_KEY } }
+            - name: LANGFUSE_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: litellm-secrets, key: LANGFUSE_SECRET_KEY } }
+            - { name: LITELLM_LOG, value: INFO }
+            - { name: LITELLM_TELEMETRY, value: "False" }
+            - { name: DISABLE_ADMIN_UI, value: "False" }
+          ports:
+            - { name: http, containerPort: 4000 }
+          resources:
+            requests: { cpu: 200m, memory: 1Gi }
+            limits: { memory: 3Gi }                # startup (migrations + imports) peaks near 2 GiB per worker
+          startupProbe:
+            httpGet: { path: /health/liveliness, port: http }
+            periodSeconds: 5
+            failureThreshold: 60                 # first start runs DB migrations
+          readinessProbe:
+            httpGet: { path: /health/readiness, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health/liveliness, port: http }
+            periodSeconds: 20
+          volumeMounts:
+            - { name: config, mountPath: /etc/litellm, readOnly: true }
+      volumes:
+        - name: config
+          configMap:
+            name: litellm-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: litellm
+  namespace: llm
+  labels:
+    app: litellm
+spec:
+  selector:
+    app: litellm
+  ports:
+    - { name: http, port: 4000, targetPort: http }

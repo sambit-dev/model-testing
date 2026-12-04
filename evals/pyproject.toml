@@ -1,0 +1,15 @@
+[project]
+name = "qwen-evals"
+version = "0.1.0"
+description = "Evals for the local Qwen3.5-9B: app tasks, standard benchmarks, speed/load"
+requires-python = ">=3.11,<3.14"
+dependencies = [
+  "langfuse>=4,<5",
+  "openai>=1.60",
+  "httpx>=0.27",
+  "pydantic>=2.6",
+  "lm-eval[api,ifeval]>=0.4.8",
+]
+
+[tool.uv]
+package = false

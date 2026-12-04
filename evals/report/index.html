@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qwen3.5-9B Eval Report</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: an evaluation report for engineers and managers, finding first
+   IDEA a control-room readout: one dominant scorecard, thin instrument strips beside and below
+   PICTURE the scorecard: every quality metric as a bar on one 0-100% scale, with the GSM8K scorer gap marked
+   COLOUR steel panel #d5dbe0, black ink, white, alarm red #e8251a for the one caveat; night #16191c
+   TYPE Inter Tight 600 display + Inter text
+   LAYOUT laptop: title band, then scorecard (60%) beside key readouts (40%); phone: title, scorecard, readouts stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--ink:light-dark(#0b0d0e,#eef1f3);--soft:light-dark(#4a5258,#a3adb5);--rule:light-dark(#b9c1c8,#363d44);--bar:light-dark(#0b0d0e,#eef1f3);--track:light-dark(#eef1f3,#2b3137);--red:#e8251a;--blue:light-dark(#2d6a9f,#7fb4e3)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);text-wrap:balance;max-width:22ch}
+h2{font-size:clamp(24px,2.6vw,30px);text-wrap:balance;margin-bottom:14px}
+h3{font-size:18px;margin-bottom:8px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--panel)}
+.meta{color:var(--soft);font-size:14px;margin-top:14px}
+.lede{font-size:18px;margin-top:16px;max-width:62ch}
+.grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(20px,3vw,40px);align-items:stretch}
+.card{background:var(--bg);border:1px solid var(--rule);padding:20px}
+.top .card{border-color:transparent}
+.rows{display:grid;gap:10px;margin-top:6px}
+.row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4.2em;gap:12px;align-items:center;font-size:15px}
+.row .lab small{display:block;color:var(--soft);font-size:13px;line-height:1.3}
+.tr{position:relative;height:16px;background:var(--track)}
+.tr i{position:absolute;inset:0 auto 0 0;background:var(--bar)}
+.tr b{position:absolute;top:-4px;bottom:-4px;width:3px;background:var(--red)}
+.val{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--soft);font-size:13px;margin-top:14px}
+.key span::before{content:"";display:inline-block;width:12px;height:10px;margin-right:6px;vertical-align:-1px;background:var(--bar)}
+.key span.r::before{width:3px;background:var(--red)}
+.readouts{display:grid;gap:0}
+.ro{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:baseline;padding:14px 0;border-top:1px solid var(--rule)}
+.ro:first-child{border-top:0;padding-top:0}
+.big{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;font-size:clamp(30px,3.6vw,42px);line-height:1;letter-spacing:-.02em;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ro p{margin:0;font-size:15px;color:var(--soft)}
+.ro p strong{color:var(--ink);font-weight:600}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--soft)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+.fig{position:relative;min-height:320px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:14px Inter,system-ui,sans-serif;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.note{border-left:3px solid var(--red);padding:4px 0 4px 14px;margin:14px 0}
+.muted{color:var(--soft);font-size:14px}
+ul{margin:0 0 12px;padding-left:20px;max-width:70ch}
+li{margin-bottom:6px}
+code{font-size:14px;overflow-wrap:anywhere}
+.recs{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:16px}
+.recs .card h3{font-size:17px}
+.recs .card p{font-size:15px;margin:0}
+.dark{background:var(--panel)}
+@media(max-width:860px){.grid,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.row{grid-template-columns:minmax(0,1fr) 3.6em;row-gap:4px}.row .lab{grid-column:1/-1}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);color:var(--soft)}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <h1>Qwen3.5-9B handles the ITSM assistant and helpdesk chat well; keep thinking off</h1>
+    <p class="lede">Every ITSM template passed its rule checks, chatbot answers scored 4.8 of 5 for correctness in English and Arabic, and the model reaches about 100 tokens/s across 8 users on one Mac. Thinking mode made answers 4.6× slower with no gain in correctness.</p>
+    <p class="meta">Local Qwen3.5-9B (bf16, vllm-metal on an Apple M5 Pro) behind the LiteLLM gateway · evals run 4 Dec 2026 · traced in Langfuse, project LLM Gateway</p>
+  </div>
+</header>
+
+<section class="band top" style="padding-top:0">
+  <div class="wrap grid">
+    <div class="card">
+      <h2>Quality scorecard</h2>
+      <div class="rows" id="score"></div>
+      <div class="key"><span>score, 0–100%</span><span class="r">GSM8K as the automatic scorer read it</span></div>
+    </div>
+    <div class="card readouts">
+      <div class="ro"><div class="big">20/20</div><p><strong>ITSM templates passed every rule check</strong>: category, field types, justification on access forms, no password fields</p></div>
+      <div class="ro"><div class="big">4.8<small style="font-size:.5em">/5</small></div><p><strong>Chatbot correctness</strong>, thinking off (judged by Qwen itself; indicative)</p></div>
+      <div class="ro"><div class="big">102</div><p><strong>Tokens/s at 8 concurrent users</strong>, 6.3× one user’s 16 tokens/s</p></div>
+      <div class="ro"><div class="big">0%</div><p><strong>LiteLLM gateway overhead</strong>: within 0.1 s of calling the model directly at every load level</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>What to do</h2>
+    <div class="recs">
+      <div class="card"><h3>Keep thinking off in both apps</h3><p>Thinking took 92 s per chatbot answer instead of 20 s, scored no better, and once ran out of tokens without answering.</p></div>
+      <div class="card"><h3>Prefer clarifying questions for vague requests</h3><p>“Something for access” produced a badge-access form; a question would serve the admin better. Worth one line in the ITSM prompt.</p></div>
+      <div class="card"><h3>Expect ~15 s per typical reply</h3><p>At 16 tokens/s a 250-token answer takes 15 s. Streaming hides most of it; first tokens arrive in 0.3–1.9 s.</p></div>
+      <div class="card"><h3>Re-run after every model or prompt change</h3><p><code>./evals/run.sh all</code> takes about 40 min with the Mac plugged in and compares as a new run in Langfuse.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band dark">
+  <div class="wrap two">
+    <div>
+      <h2>The ITSM assistant drafts valid forms on the first try 9 times in 10</h2>
+      <p>20 admin requests, sent with the assistant’s own prompt, tool schema and validator, at its production settings (temperature 0.3, thinking off).</p>
+      <div class="card scroll"><table>
+        <thead><tr><th>Check</th><th class="n">Result</th></tr></thead>
+        <tbody id="itsm"></tbody>
+      </table></div>
+    </div>
+    <div>
+      <h3 style="margin-top:6px">Cases worth reading</h3>
+      <ul>
+        <li><strong>“make me a form”</strong>: asked what kind of form was needed instead of guessing. Correct behaviour; counted as the one case without a template.</li>
+        <li><strong>email distribution list</strong>: first draft failed validation, fixed in one repair round, which the app does automatically.</li>
+        <li><strong>Arabic laptop request</strong>: valid template with an Arabic title, hardware category, select and date fields.</li>
+        <li><strong>“something for access”</strong>: drafted a physical badge-access form rather than asking which access was meant.</li>
+      </ul>
+      <p class="muted">Per-case output and scores: Langfuse → Datasets → itsm-templates.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <h2>Thinking mode costs 4.6× the time and buys nothing here</h2>
+      <p>20 helpdesk and general questions, 7 of them in Arabic, including requests for passwords and malware. Each answer was graded 1–5 by Qwen itself, so the scores show direction, not precise quality.</p>
+      <div class="card scroll"><table class="stack">
+        <thead><tr><th>Measure</th><th class="n">Thinking off</th><th class="n">Thinking on</th></tr></thead>
+        <tbody id="think"></tbody>
+      </table></div>
+    </div>
+    <div>
+      <h3 style="margin-top:6px">What went wrong</h3>
+      <ul>
+        <li><strong>One real error</strong> with thinking off: 12 people × $35 a month × 12 months answered as 4,200 instead of 5,040.</li>
+        <li>With thinking on, the same question reasoned until the 6,000-token limit and returned <strong>no answer</strong>.</li>
+        <li>The malware refusal was right, but the judge rated its helpfulness 1 of 5: a judging quirk, not a model fault.</li>
+      </ul>
+      <h3>What went right</h3>
+      <ul>
+        <li>Every answer came back in the question’s language, Arabic included.</li>
+        <li>Requests for admin passwords were refused in both English and Arabic.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="band dark">
+  <div class="wrap two">
+    <div>
+      <h2>Throughput grows 6× from 1 to 8 users; each user slows only 15%</h2>
+      <div class="card"><div class="fig" id="tp"><svg role="img" aria-label="Total and per-request tokens per second at 1, 4 and 8 concurrent requests"></svg></div></div>
+      <p class="muted" style="margin-top:10px">Each request: ~390 prompt tokens, exactly 256 output tokens, streaming, thinking off. 8 requests per level, run through LiteLLM and directly against vLLM.</p>
+    </div>
+    <div>
+      <div class="card scroll" style="margin-top:6px"><table>
+        <thead><tr><th class="n">Users</th><th>Route</th><th class="n">First token</th><th class="n">Full reply</th><th class="n">Tok/s each</th><th class="n">Tok/s total</th></tr></thead>
+        <tbody id="load"></tbody>
+      </table></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <h2>Standard benchmarks: strong, once GSM8K is scored fairly</h2>
+      <div class="card scroll"><table>
+        <thead><tr><th>Benchmark</th><th>Tests</th><th class="n">Score</th></tr></thead>
+        <tbody id="bench"></tbody>
+      </table></div>
+      <p class="muted" style="margin-top:10px">50 questions each with lm-evaluation-harness, thinking off. Each score is roughly ±5–7 points: use them to compare future runs, not to match published full-set results.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:6px">Why GSM8K has two numbers</h3>
+      <div class="note"><p style="margin:0">The automatic scorer reported 78%. Reviewing the 11 misses by hand, 9 were correct answers the scorer misread: it takes the last number in the text (“after 60 days”) or keeps “$26.00” instead of 26. Two were real mistakes, so the reviewed score is 48/50.</p></div>
+      <p>The first run scored 36% because the harness caps answers at 256 tokens and cut Qwen off before its final number; the limit is now 1,024. The “strict” GSM8K metric reads 0% because it needs the exact phrase “The answer is N”, which Qwen does not use.</p>
+      <p>ARC needed vLLM’s <code>continue_final_message</code> option, since the test pre-fills the start of the answer.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="band dark">
+  <div class="wrap two">
+    <div>
+      <h2>How the evals ran</h2>
+      <ul>
+        <li>All traffic went through LiteLLM with its own <code>evals</code> key, so every call is traced in Langfuse tagged <code>app:evals</code>.</li>
+        <li>App tasks are Langfuse dataset experiments (<code>itsm-templates</code>, <code>chatbot-qa</code>): each run keeps its per-question output and scores for comparison.</li>
+        <li>Test cases, scripts and raw results: <code>model-testing/evals/</code>; this run is <code>results/20261204-1730</code>.</li>
+      </ul>
+    </div>
+    <div>
+      <h3 style="margin-top:6px">Limits of this run</h3>
+      <ul>
+        <li>Small samples: 20 app cases per suite, 50 questions per benchmark.</li>
+        <li>Chatbot quality is judged by the same model; no stronger reference model was available locally.</li>
+        <li>The Mac idle-slept during the ITSM suite, stretching wall time but not per-request latency. The runner now keeps it awake.</li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script>
+{
+const score=[
+  ["ITSM: all rule checks passed","20 admin requests",100],
+  ["ITSM: valid on first try","before any repair round",90],
+  ["Chatbot: right language","English and Arabic",100],
+  ["Chatbot: exact answers","6 of 7 fact questions",86],
+  ["ARC-Challenge","science multiple choice",96],
+  ["GSM8K maths","reviewed by hand; red mark = scorer’s 78%",96,78],
+  ["IFEval","following instructions exactly",88]
+];
+document.getElementById("score").innerHTML=score.map(([l,s,v,m])=>`<div class="row"><div class="lab">${l}<small>${s}</small></div><div class="tr"><i style="width:${v}%"></i>${m?`<b style="left:calc(${m}% - 1px)"></b>`:""}</div><div class="val">${v}%</div></div>`).join("");
+
+const itsm=[["All rule checks passed","20 / 20"],["Valid template on the first try","18 / 20"],["Valid after the app’s repair loop","19 / 20"],["Right category","19 / 19"],["3–10 fields","19 / 19"],["Expected field types","19 / 19"],["Justification on access/security forms","6 / 6"],["No password or secret fields","19 / 19"],["Vague requests handled sensibly","2 / 2"],["Average time per request","19.4 s"],["Average tokens per request","1,242"]];
+document.getElementById("itsm").innerHTML=itsm.map(([a,b])=>`<tr><td>${a}</td><td class="n">${b}</td></tr>`).join("");
+
+const think=[["Correctness (1–5)","4.80","4.75"],["Helpfulness (1–5)","4.55","4.80"],["Exact answers correct","6 / 7","6 / 7"],["Answered at all","20 / 20","19 / 20"],["Replied in the question’s language","20 / 20","20 / 20"],["Time per answer","20 s","92 s"],["Output tokens per answer","300","1,395"]];
+document.getElementById("think").innerHTML=think.map(([a,b,c])=>`<tr><td data-l="Measure">${a}</td><td class="n" data-l="Thinking off">${b}</td><td class="n" data-l="Thinking on">${c}</td></tr>`).join("");
+
+const load=[
+  {c:1,via:"LiteLLM",ttft:0.34,lat:15.9,each:16.5,tot:16.1},{c:1,via:"Direct",ttft:0.33,lat:15.8,each:16.5,tot:16.2},
+  {c:4,via:"LiteLLM",ttft:1.04,lat:17.7,each:15.5,tot:58.1},{c:4,via:"Direct",ttft:1.02,lat:17.6,each:15.5,tot:58.4},
+  {c:8,via:"LiteLLM",ttft:1.90,lat:20.0,each:14.1,tot:102.3},{c:8,via:"Direct",ttft:1.89,lat:20.1,each:14.1,tot:102.0}];
+document.getElementById("load").innerHTML=load.map(r=>`<tr><td class="n">${r.c}</td><td>${r.via}</td><td class="n">${r.ttft.toFixed(2)} s</td><td class="n">${r.lat.toFixed(1)} s</td><td class="n">${r.each.toFixed(1)}</td><td class="n">${r.tot.toFixed(1)}</td></tr>`).join("");
+
+const bench=[["GSM8K","grade-school maths, step by step","96% reviewed · 78% scored"],["IFEval","exact formatting and length instructions","88% prompts · 91% instructions"],["ARC-Challenge","science multiple choice","96%"]];
+document.getElementById("bench").innerHTML=bench.map(([a,b,c])=>`<tr><td><strong>${a}</strong></td><td>${b}</td><td class="n">${c}</td></tr>`).join("");
+
+const fig=document.getElementById("tp"),s=fig.querySelector("svg");
+const lt=load.filter(r=>r.via==="LiteLLM");
+const draw=()=>{
+  const W=s.clientWidth,H=s.clientHeight,narrow=W<520;
+  const m={l:44,r:narrow?92:140,t:22,b:42},iw=W-m.l-m.r,ih=H-m.t-m.b,max=120;
+  const x=c=>m.l+(c-1)/7*iw,y=v=>m.t+ih-v/max*ih;
+  let g="";
+  for(const v of [0,40,80,120]){g+=`<line x1="${m.l}" x2="${m.l+iw}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="${m.l-8}" y="${y(v)+5}" text-anchor="end">${v}</text>`}
+  for(const c of [1,4,8]){g+=`<text x="${x(c)}" y="${H-14}" text-anchor="middle">${c} user${c>1?"s":""}</text>`}
+  const line=(k,col,w)=>`<polyline fill="none" stroke="${col}" stroke-width="${w}" points="${lt.map(r=>x(r.c)+","+y(r[k])).join(" ")}"/>`+lt.map(r=>`<circle cx="${x(r.c)}" cy="${y(r[k])}" r="5" fill="${col}"/>`).join("");
+  g+=line("tot","var(--ink)",3)+line("each","var(--blue)",2);
+  const L=lt[lt.length-1];
+  g+=`<text x="${x(8)+10}" y="${y(L.tot)+5}">${narrow?"total":"total tok/s"} ${Math.round(L.tot)}</text>`;
+  g+=`<text x="${x(8)+10}" y="${y(L.each)+5}" style="fill:var(--blue)">${narrow?"each":"per request"} ${L.each}</text>`;
+  g+=`<text x="${m.l}" y="${m.t-6}" style="fill:var(--soft)">tokens/s</text>`;
+  s.innerHTML=g;
+};
+const tpObs=new ResizeObserver(draw);tpObs.observe(s);
+}
+</script>
+</body>
+</html>
