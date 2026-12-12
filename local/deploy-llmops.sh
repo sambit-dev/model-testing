@@ -93,11 +93,16 @@ def call(path, body=None):
     req.add_header("Content-Type", "application/json")
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
+MODELS = ["qwen3.5-9b", "qwen3-embedding-0.6b"]
 try:
-    call("/key/info?key=" + key)
-    print(f"   {alias}: exists")
+    info = call("/key/info?key=" + key)["info"]
+    if sorted(info.get("models") or []) != sorted(MODELS):
+        call("/key/update", {"key": key, "models": MODELS})
+        print(f"   {alias}: exists, models updated")
+    else:
+        print(f"   {alias}: exists")
 except urllib.error.HTTPError:
-    call("/key/generate", {"key": key, "key_alias": alias, "models": ["qwen3.5-9b"],
+    call("/key/generate", {"key": key, "key_alias": alias, "models": MODELS,
                            "metadata": {"app": alias, "tags": [tag]}})
     print(f"   {alias}: created")
 PY

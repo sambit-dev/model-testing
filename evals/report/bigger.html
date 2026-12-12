@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qwen3.5-9B vs Larger Models</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: a sizing decision for engineers and managers, finding first
+   IDEA a control-room comparison board: one shared scale, the 9B as the heavy marker, bigger models as small markers
+   PICTURE per-benchmark strips showing how far the bigger models sit above the 9B, with the gap printed
+   COLOUR steel panel #d5dbe0, black ink, white; Qwen family slate, other vendors orange; red #e8251a only for caveats
+   TYPE Inter Tight 600 display + Inter text
+   LAYOUT laptop: title band, strips (60%) beside readouts (40%); then fit-on-this-Mac table, full table, verdicts; phone stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--ink:light-dark(#0b0d0e,#eef1f3);--soft:light-dark(#4a5258,#a3adb5);--rule:light-dark(#b9c1c8,#363d44);--track:light-dark(#eef1f3,#2b3137);--red:#e8251a;--fam:light-dark(#2d6a9f,#7fb4e3);--oth:light-dark(#c4661f,#f0a35e);--gap:light-dark(#9fb6c9,#3d5266)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);text-wrap:balance;max-width:24ch}
+h2{font-size:clamp(24px,2.6vw,30px);text-wrap:balance;margin-bottom:14px}
+h3{font-size:18px;margin-bottom:8px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit}
+code{font-size:14px}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top,.dark{background:var(--panel)}
+.lede{font-size:18px;margin-top:16px;max-width:64ch}
+.meta{color:var(--soft);font-size:14px;margin-top:12px}
+.grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(20px,3vw,40px)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+.card{background:var(--bg);padding:20px;border:1px solid var(--rule)}
+.top .card{border-color:transparent}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:4px 0 14px}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%}
+.strips{display:grid;gap:12px}
+.strip{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 3.6em;gap:12px;align-items:center}
+.strip .lab{font-size:15px;font-weight:500;line-height:1.25}
+.strip .lab small{display:block;font-weight:400;color:var(--soft);font-size:13px}
+.line{position:relative;height:30px}
+.line::before{content:"";position:absolute;left:0;right:0;top:14px;height:2px;background:var(--track)}
+.span{position:absolute;top:11px;height:8px;background:var(--gap)}
+.mk{position:absolute;top:15px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid var(--bg)}
+.mk.s{width:13px;height:13px}
+.mk.q{width:22px;height:22px;background:var(--ink);z-index:2}
+.gapv{text-align:right;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.axis{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 3.6em;gap:12px;font-size:13px;color:var(--soft);margin-top:4px}
+.axis div{display:flex;justify-content:space-between}
+.ro{display:grid;grid-template-columns:4.4em minmax(0,1fr);gap:4px 14px;align-items:baseline;padding:13px 0;border-top:1px solid var(--rule)}
+.ro:first-child{border-top:0;padding-top:0}
+.big{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;font-size:clamp(26px,3vw,34px);line-height:1;white-space:nowrap}
+.ro p{margin:0;font-size:15px;color:var(--soft)}
+.ro p strong{color:var(--ink);font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--soft)}
+th.q,td.q{background:color-mix(in srgb,var(--panel) 55%,transparent);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td small{display:block;color:var(--soft);font-size:13px;font-weight:400;line-height:1.3;white-space:normal}
+.na{color:var(--soft);font-weight:400}
+.best{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+.scroll{overflow-x:auto}
+.note{border-left:3px solid var(--red);padding:4px 0 4px 14px;margin:0 0 14px}
+ul{margin:0 0 12px;padding-left:20px;max-width:70ch}
+li{margin-bottom:6px}
+.muted{color:var(--soft);font-size:14px}
+.verdicts{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:16px}
+.verdicts .card p{font-size:15px;margin:0}
+.fit-yes{font-weight:600}
+.fit-no{color:var(--soft)}
+@media(max-width:860px){.grid,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.strip,.axis{grid-template-columns:minmax(0,1fr) 3.2em}.strip .lab{grid-column:1/-1}.axis>span{display:none}table{font-size:13px}th,td{padding:6px 5px}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <h1>Qwen3.5-9B gets 91–99% of the biggest Qwen’s scores on knowledge, instructions and tools; coding and hard maths are where size pays</h1>
+    <p class="lede">On Qwen’s own benchmarks, the 9B trails the 397B flagship by 5 points on MMLU-Pro and 1 on IFEval, but by 18 on LiveCodeBench and 12 on competition maths. It already beats GPT-OSS-120B, Llama 3.3 70B and Gemma 3 27B on knowledge and science questions. If you need more, Qwen3.5-35B-A3B is the step up that still fits this Mac.</p>
+    <p class="meta">Published vendor numbers, compared on 4 Dec 2026. All Qwen and GPT-OSS figures come from Qwen’s model cards (same tests, thinking mode); Llama and Gemma figures from their own vendors.</p>
+  </div>
+</header>
+
+<section class="band top" style="padding-top:0">
+  <div class="wrap grid">
+    <div class="card">
+      <h2>How far bigger models sit above the 9B</h2>
+      <div class="legend"><span><i class="dot" style="background:var(--ink)"></i>Qwen3.5-9B (yours)</span><span><i class="dot" style="background:var(--fam)"></i>Qwen3.5 27B / 35B-A3B / 122B / 397B</span><span><i class="dot" style="background:var(--oth)"></i>GPT-OSS-120B, Llama 3.3 70B, Gemma 3 27B</span></div>
+      <div class="strips" id="strips"></div>
+      <div class="axis"><span></span><div><span id="a0"></span><span id="a1"></span><span id="a2"></span></div><span style="text-align:right">gap</span></div>
+      <p class="muted" style="margin:12px 0 0">Scale runs from 20 to 100. “Gap” is the best Qwen3.5 score minus the 9B’s. Shaded span: 9B to the best larger model.</p>
+    </div>
+    <div class="card">
+      <div class="ro"><div class="big">94%</div><p><strong>of the 397B flagship’s MMLU-Pro</strong> (82.5 vs 87.8), from a model 44× smaller in total size</p></div>
+      <div class="ro"><div class="big">78%</div><p><strong>of the flagship’s coding score</strong> (LiveCodeBench 65.6 vs 83.6): the biggest gap</p></div>
+      <div class="ro"><div class="big">= </div><p><strong>Agent tasks (TAU2-Bench)</strong>: 79.1, level with the 27B (79.0) and 122B (79.5)</p></div>
+      <div class="ro"><div class="big">+14</div><p><strong>points over Llama 3.3 70B on MMLU-Pro</strong> (82.5 vs 68.9) and +31 on GPQA Diamond. Llama and Gemma have no thinking mode, which explains much of this</p></div>
+      <div class="ro"><div class="big">3B</div><p><strong>Active parameters in Qwen3.5-35B-A3B</strong>, the upgrade candidate: up to +9 points (coding), lower only on long-context AA-LCR, and quick because only 3B of its 35B run per token</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>What it takes to run each one, and whether it fits this Mac</h2>
+    <div class="card scroll"><table id="fit"></table></div>
+    <p class="muted" style="margin-top:10px">This Mac: Apple M5 Pro, 64 GB unified memory, about 16 GB already used by the Docker VM for the apps. Memory is weights only, at about 2 bytes per parameter in bf16, 1 in 8-bit and about 0.55 in 4-bit; KV cache and the OS need more on top. Speed notes are reasoning from active parameters, not measurements.</p>
+  </div>
+</section>
+
+<section class="band dark">
+  <div class="wrap">
+    <h2>Every number, side by side</h2>
+    <div class="card scroll"><table id="bench"></table></div>
+    <p class="muted" style="margin-top:10px">Underlined: best in the row. “—”: not published. Qwen and GPT-OSS columns come from Qwen’s model cards in thinking mode; GPT-OSS rows are only those printed on the Qwen3.5-9B card. Llama 3.3 70B: Meta’s card (MMLU-Pro 5-shot CoT, GPQA Diamond 0-shot CoT). Gemma 3 27B: Gemma 3 technical report, instruction-tuned, Table 6 for MMLU-Pro, GPQA and LiveCodeBench.</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>When a bigger model is worth it</h2>
+    <div class="verdicts" id="verdicts"></div>
+  </div>
+</section>
+
+<section class="band dark">
+  <div class="wrap two">
+    <div>
+      <h2>Caveats</h2>
+      <div class="note"><p style="margin:0"><strong>These are thinking-mode scores.</strong> Your apps run Qwen3.5-9B with thinking off, which our tests showed is 4.6× faster with no loss on helpdesk questions, but published scores on hard maths and coding assume thinking on.</p></div>
+      <ul>
+        <li><strong>Llama 3.3 70B and Gemma 3 27B</strong> were tested by their own vendors with different prompts and shots, and neither has a thinking mode. Treat their gaps as rough.</li>
+        <li><strong>Function calling:</strong> Llama 3.3 70B reports 77.3 on BFCL v2, an older and easier version than the BFCL-V4 Qwen uses, so it is shown separately.</li>
+        <li><strong>The 397B card</strong> prints “GPQA” rather than “GPQA Diamond” (88.4), so it is left out of the GPQA row.</li>
+        <li><strong>Newer versions exist:</strong> Hugging Face marks Qwen3.5-27B and 35B-A3B as superseded by Qwen3.6 models. Those were not checked here.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Next step</h2>
+      <p>The eval suite in <code>model-testing/evals</code> can run Qwen3.5-35B-A3B (4-bit or 8-bit) on this Mac under the same setup, so you can compare like for like on ITSM tool calling, Arabic chat and speed before deciding. Expect a ~20–35 GB download and about an hour of runtime, with the Mac plugged in.</p>
+      <h3>Sources</h3>
+      <ul class="muted" id="sources"></ul>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const C=["Qwen3.5-9B","Qwen3.5-27B","Qwen3.5-35B-A3B","Qwen3.5-122B-A10B","Qwen3.5-397B-A17B","GPT-OSS-120B","Llama 3.3 70B","Gemma 3 27B"];
+const fam=[1,2,3,4],oth=[5,6,7];
+const B=[
+  ["Knowledge and reasoning"],
+  ["MMLU-Pro","knowledge, reasoning",[82.5,86.1,85.3,86.7,87.8,80.8,68.9,67.5]],
+  ["GPQA Diamond","graduate science",[81.7,85.5,84.2,86.6,null,80.1,50.5,42.4]],
+  ["SuperGPQA","harder science",[58.2,65.6,63.4,67.1,70.4,54.6,null,null]],
+  ["HMMT Feb 25","competition maths",[83.2,92.0,89.0,91.4,94.8,90.0,null,null]],
+  ["Instructions and chat"],
+  ["IFEval","following instructions",[91.5,95.0,91.9,93.4,92.6,88.9,92.1,90.4]],
+  ["IFBench","harder instructions",[64.5,76.5,70.2,76.1,76.5,69.0,null,null]],
+  ["MultiChallenge","long multi-turn chat",[54.5,60.8,60.0,61.5,67.6,45.3,null,null]],
+  ["Long context"],
+  ["LongBench v2","long documents",[55.2,60.6,59.0,60.2,63.2,48.2,null,null]],
+  ["AA-LCR","long-context reasoning",[63.0,66.1,58.5,66.9,68.7,50.7,null,null]],
+  ["Coding"],
+  ["LiveCodeBench v6","coding",[65.6,80.7,74.6,78.9,83.6,82.7,null,29.7]],
+  ["Tools and agents"],
+  ["BFCL-V4","function calling",[66.1,68.5,67.3,72.2,72.9,null,null,null]],
+  ["TAU2-Bench","agent tasks",[79.1,79.0,81.2,79.5,86.7,null,null,null]],
+  ["Multilingual"],
+  ["MMMLU","multilingual knowledge",[81.2,85.9,85.2,86.7,88.5,78.2,null,null]],
+  ["MMLU-ProX","29 languages",[76.3,82.2,81.0,82.2,84.7,74.5,null,null]],
+  ["WMT24++","translation, 55 languages",[72.6,77.6,76.3,78.3,78.9,74.4,null,null]]
+];
+const rows=B.filter(r=>r.length>1);
+const pick=["MMLU-Pro","GPQA Diamond","IFEval","MultiChallenge","LongBench v2","LiveCodeBench v6","HMMT Feb 25","BFCL-V4","TAU2-Bench","MMMLU"];
+const lo=20,hi=100,P=v=>((v-lo)/(hi-lo)*100).toFixed(2);
+document.getElementById("a0").textContent=lo;document.getElementById("a1").textContent=(lo+hi)/2;document.getElementById("a2").textContent=hi;
+document.getElementById("strips").innerHTML=pick.map(n=>{
+  const [name,sub,v]=rows.find(r=>r[0]===n);
+  const others=[...fam,...oth].filter(i=>v[i]!=null);
+  const best=Math.max(...others.map(i=>v[i]));
+  const famBest=Math.max(...fam.filter(i=>v[i]!=null).map(i=>v[i]));
+  const a=Math.min(v[0],best),b=Math.max(v[0],best);
+  const span=`<i class="span" style="left:${P(a)}%;width:${(P(b)-P(a)).toFixed(2)}%"></i>`;
+  const mk=others.map(i=>`<i class="mk s" style="left:${P(v[i])}%;background:${fam.includes(i)?"var(--fam)":"var(--oth)"}" title="${C[i]} ${v[i]}"></i>`).join("");
+  const g=(famBest-v[0]);
+  return `<div class="strip"><div class="lab">${name}<small>${sub} · 9B ${v[0]}</small></div><div class="line">${span}${mk}<i class="mk q" style="left:${P(v[0])}%" title="Qwen3.5-9B ${v[0]}"></i></div><div class="gapv">${g>0.05?"−"+g.toFixed(1):"+"+(-g).toFixed(1)}</div></div>`;
+}).join("");
+
+const D=v=>v==null?`<span class="na">—</span>`:v.toFixed(1);
+document.getElementById("bench").innerHTML=`<thead><tr><th>Benchmark</th>${C.map((c,i)=>`<th class="n ${i?"":"q"}">${c}</th>`).join("")}</tr></thead><tbody>`+B.map(r=>{
+  if(r.length===1)return `<tr><th colspan="9" style="padding-top:16px;color:var(--ink)">${r[0]}</th></tr>`;
+  const v=r[2],mx=Math.max(...v.filter(x=>x!=null));
+  return `<tr><td>${r[0]}<small>${r[1]}</small></td>${v.map((x,i)=>`<td class="n ${i?"":"q"}"><span class="${x===mx?"best":""}">${D(x)}</span></td>`).join("")}</tr>`;
+}).join("")+`<tr><td>Other published<small>not comparable with the rows above</small></td><td class="n q"><span class="na">—</span></td><td class="n" colspan="5"><span class="na">—</span></td><td class="n">BFCL v2 77.3<small>MGSM 91.1</small></td><td class="n">Arena Elo 1338<small>MATH 89.0</small></td></tr></tbody>`;
+
+const fit=[
+  ["Qwen3.5-9B","9B dense","~19 GB / ~10 GB / ~5 GB","Yes, running now","16.5 tok/s measured","Apache 2.0"],
+  ["Qwen3.5-35B-A3B","35B, 3B active","~70 GB / ~35 GB / ~19 GB","Yes, at 8-bit or 4-bit","Likely faster than the 9B: only 3B active per token","Apache 2.0"],
+  ["Qwen3.5-27B","27B dense","~54 GB / ~27 GB / ~15 GB","Yes, at 8-bit or 4-bit","Roughly 2–3× slower than the 9B (3× the weights per token)","Apache 2.0"],
+  ["Gemma 3 27B","27B dense","~54 GB / ~27 GB / ~15 GB","Yes, at 8-bit or 4-bit","Similar to Qwen3.5-27B","Gemma terms of use"],
+  ["Llama 3.3 70B","70B dense","~140 GB / ~70 GB / ~39 GB","Only at 4-bit, and tight","Several times slower than the 9B","Llama 3.3 Community; no Arabic listed"],
+  ["Qwen3.5-122B-A10B","122B, 10B active","~244 GB / ~122 GB / ~67 GB","No: needs a GPU server","n/a here","Apache 2.0"],
+  ["GPT-OSS-120B","120B MoE","not checked here","No: needs a GPU server","n/a here","Not checked here"],
+  ["Qwen3.5-397B-A17B","397B, 17B active","~794 GB / ~397 GB / ~218 GB","No: multi-GPU server","n/a here","Apache 2.0"]
+];
+document.getElementById("fit").innerHTML=`<thead><tr><th>Model</th><th>Size</th><th>Weights bf16 / 8-bit / 4-bit</th><th>Fits this Mac?</th><th>Speed vs the 9B</th><th>Licence</th></tr></thead><tbody>`+fit.map((r,i)=>`<tr><td class="${i?"":"q"}">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="${r[3].startsWith("Yes")?"fit-yes":"fit-no"}">${r[3]}</td><td>${r[4]}</td><td>${r[5]}</td></tr>`).join("")+"</tbody>";
+
+const verdicts=[
+  ["Keep the 9B for today’s apps","On knowledge, instructions and tool calls it sits within 1–7 points of the biggest Qwen, and level with the 27B and 122B on agent tasks. Our local tests already pass, and it is the fastest option."],
+  ["Step up to Qwen3.5-35B-A3B for coding or harder reasoning","+9 on LiveCodeBench, +6 on HMMT, +4 on MMMLU and +6 on MultiChallenge, while running only 3B parameters per token. Fits this Mac at 8-bit or 4-bit and is likely as fast or faster. Test it on our suite first."],
+  ["Qwen3.5-27B for the best quality that still fits","Top of the family on IFEval (95.0) and close to the 122B elsewhere, but it is dense: about 3× the per-token work of the 9B, so slower replies."],
+  ["The 122B and 397B are for a GPU server","Best scores everywhere (flagship +18 on coding, +12 on maths, +13 on multi-turn chat), but they need 67 GB+ even at 4-bit. That is an AKS GPU-node decision, not this Mac."],
+  ["Llama 3.3 70B and Gemma 3 27B: not worth the extra size","Both score below the 9B on MMLU-Pro and GPQA, Llama lists no Arabic, and both are larger and slower. Gemma’s IFEval (90.4) and Llama’s (92.1) are close to the 9B’s 91.5."]
+];
+document.getElementById("verdicts").innerHTML=verdicts.map(([h,p])=>`<div class="card"><h3>${h}</h3><p>${p}</p></div>`).join("");
+
+const src=[["Qwen3.5-9B model card","https://huggingface.co/Qwen/Qwen3.5-9B"],["Qwen3.5-27B model card (27B, 35B-A3B, 122B-A10B table)","https://huggingface.co/Qwen/Qwen3.5-27B"],["Qwen3.5-35B-A3B model card","https://huggingface.co/Qwen/Qwen3.5-35B-A3B"],["Qwen3.5-122B-A10B model card","https://huggingface.co/Qwen/Qwen3.5-122B-A10B"],["Qwen3.5-397B-A17B model card","https://huggingface.co/Qwen/Qwen3.5-397B-A17B"],["Llama 3.3 70B model card","https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/MODEL_CARD.md"],["Gemma 3 technical report","https://arxiv.org/abs/2503.19786"]];
+document.getElementById("sources").innerHTML=src.map(([t,u])=>`<li><a href="${u}">${t}</a></li>`).join("");
+}
+</script>
+</body>
+</html>

@@ -9,3 +9,5 @@ local/.secrets/
 evals/results/
 evals/.venv/
 evals/*.log
+rag/certs/*.crt
+gmail/certs/*.crt

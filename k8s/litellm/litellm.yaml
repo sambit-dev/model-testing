@@ -1,6 +1,7 @@
 # LiteLLM proxy: the single entry point to the model for every app in the cluster.
-#   apps -> http://litellm.llm.svc.cluster.local:4000/v1  (model "qwen3.5-9b", per-app virtual key)
-#        -> vllm-qwen35-9b.llm:8000 (vLLM on the Mac GPU locally, the GPU pod on AKS)
+#   apps -> http://litellm.llm.svc.cluster.local:4000/v1  (per-app virtual key)
+#        model "qwen3.5-9b"           -> vllm-qwen35-9b.llm:8000 (vLLM on the Mac GPU locally, the GPU pod on AKS)
+#        model "qwen3-embedding-0.6b" -> vllm-qwen3-embedding.llm:8000 (vLLM CPU pod, k8s/embedding)
 # Every request is traced to Langfuse (project "LLM Gateway") with the app's key alias,
 # tags and, for Open WebUI, the signed-in user's email as the Langfuse user.
 # Secrets (litellm-secrets, created by local/deploy-llmops.sh): LITELLM_MASTER_KEY,
@@ -23,6 +24,16 @@ data:
           max_input_tokens: 32768
           supports_function_calling: true
           supports_reasoning: true
+      - model_name: qwen3-embedding-0.6b           # POST /v1/embeddings; 1024-dim vectors
+        litellm_params:
+          model: hosted_vllm/qwen3-embedding-0.6b
+          api_base: http://vllm-qwen3-embedding.llm.svc.cluster.local:8000/v1
+          api_key: os.environ/VLLM_API_KEY
+          timeout: 120
+        model_info:
+          mode: embedding
+          max_input_tokens: 8192
+          output_vector_size: 1024
 
     litellm_settings:
       success_callback: ["langfuse"]
