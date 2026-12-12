@@ -131,6 +131,19 @@ Open WebUI ─ tool "Document search" (server:rag) ─> rag-api /search  ─> pa
 
 **RAG evals** (`evals/rag.sh`, ~25 min): indexes a fictional test corpus (`evals/data/rag_corpus`: 7 policies in Markdown, one in Arabic, a 4-page PDF and a DOCX built at run time, plus the three repos' READMEs as distractors) and 36 questions (`evals/data/rag_qa.jsonl`: English, Arabic, cross-language, PDF pages, two-document, and 4 that the documents don't answer). It measures retrieval (hit@k, MRR, PDF page), `/answer`, and the real chatbot flow through Open WebUI (tool-call rate, correctness by keyword and by Qwen as judge, citations, abstention, latency). The corpus stays indexed afterwards; delete it on the upload page if you don't want it.
 
+## Gmail plugin for the chatbot, local
+A separate pod (`gmail-api`, code in `gmail/`, `k8s/gmail/gmail.yaml`) that Open WebUI uses as the tool server **Gmail** (`server:gmail`). Each Open WebUI user connects **their own** Gmail through Google OAuth.
+
+- **Tools:** `gmail_status`, `gmail_search` (Gmail search syntax), `gmail_read_message`, `gmail_read_thread`, `gmail_create_draft` (new or reply, nothing sent), `gmail_send_email`, `gmail_disconnect`. Available to every user, off by default: switch **Gmail** on under the chat box (tools icon).
+- **Who is calling:** the tool server uses auth type *session*: Open WebUI forwards the signed-in user's token, which the service checks with Open WebUI (`/api/v1/auths/`). A user can only reach their own connection.
+- **Connecting:** the first Gmail request returns a personal link (valid 30 min) → Google consent (scopes `gmail.readonly` + `gmail.compose`) → `http://localhost:3003/oauth/callback`. The refresh token is stored encrypted (Fernet, key in `local/.secrets/gmail-secret-key`) in SQLite on the `gmail-data` PVC. Revoked or expired access asks the user to reconnect.
+- **Sending needs you:** `gmail_send_email` only stages the email and returns a confirmation link. It is sent when you press **Send** on that page (expires after 30 min, sends once). The model can't press it, so an instruction hidden in an email can't make the chatbot send mail. Tool results mark email content as untrusted.
+- **Setup (once):** in Google Cloud Console, enable the Gmail API, configure the OAuth consent screen (add yourself and colleagues as test users while it's in *Testing*; refresh tokens of apps in Testing expire after 7 days), and create an OAuth client of type **Web application** with authorized redirect URI `http://localhost:3003/oauth/callback`. Save its JSON as `local/.secrets/google-oauth-client.json`, then:
+```bash
+./local/deploy-gmail.sh   # tests (mock Google), build, deploy, register the tool in Open WebUI
+./local/open-gmail.sh     # keep running: serves the Google sign-in return and send-confirmation pages on :3003
+```
+
 ## Evals
 `evals/` measures the local model through LiteLLM (virtual key `evals`, traces tagged `app:evals`):
 ```bash

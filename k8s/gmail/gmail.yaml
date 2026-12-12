@@ -1,0 +1,88 @@
+# Gmail plugin for the chatbot (namespace llm): gmail-api pod (gmail/), an OpenAPI tool server that
+# Open WebUI calls with the user's session; per-user Google OAuth tokens (encrypted) in SQLite on a PVC.
+# Browser pages (Gmail connect + send confirmation): ./local/open-gmail.sh -> http://localhost:3003
+# Secret gmail-secrets (local/deploy-gmail.sh): GMAIL_SECRET_KEY, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gmail-data
+  namespace: llm
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: standard
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gmail-api
+  namespace: llm
+  labels:
+    app: gmail-api
+spec:
+  replicas: 1                          # SQLite on a RWO volume: one replica
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gmail-api
+  template:
+    metadata:
+      labels:
+        app: gmail-api
+    spec:
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: gmail-api
+          image: gmail-api:0.1.0       # built and kind-loaded by local/deploy-gmail.sh
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: WEBUI_URL          # validates the forwarded Open WebUI session
+              value: http://open-webui.llm.svc.cluster.local
+            - name: PUBLIC_URL         # where the user's browser reaches the pages (OAuth redirect base)
+              value: http://localhost:3003
+            - name: DB_PATH
+              value: /data/gmail.db
+          envFrom:
+            - secretRef: { name: gmail-secrets }
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 384Mi
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: gmail-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gmail-api
+  namespace: llm
+spec:
+  selector:
+    app: gmail-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
