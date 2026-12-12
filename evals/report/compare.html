@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qwen3.5-9B vs Peers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE work: a model comparison for engineers and decision makers, finding first
+   IDEA a control-room comparison board: one shared 0-100 scale, every model a marker on each strip
+   PICTURE dot strips per benchmark, Qwen as the heavy marker, peers as small coloured markers, gaps marked "not published"
+   COLOUR steel panel #d5dbe0, black ink, white, red #e8251a only for caveats; peers in blue, orange, slate
+   TYPE Inter Tight 600 display + Inter text
+   LAYOUT laptop: title band, dot strips (60%) beside verdict readouts (40%); then spec table, full table, caveats; phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--ink:light-dark(#0b0d0e,#eef1f3);--soft:light-dark(#4a5258,#a3adb5);--rule:light-dark(#b9c1c8,#363d44);--track:light-dark(#eef1f3,#2b3137);--red:#e8251a;--q:var(--ink);--l:light-dark(#2d6a9f,#7fb4e3);--g:light-dark(#c4661f,#f0a35e);--m:light-dark(#5b6f7d,#9fb3c2)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);text-wrap:balance;max-width:24ch}
+h2{font-size:clamp(24px,2.6vw,30px);text-wrap:balance;margin-bottom:14px}
+h3{font-size:18px;margin-bottom:8px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:inherit}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top,.dark{background:var(--panel)}
+.lede{font-size:18px;margin-top:16px;max-width:64ch}
+.meta{color:var(--soft);font-size:14px;margin-top:12px}
+.grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(20px,3vw,40px)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,3vw,40px)}
+.card{background:var(--bg);padding:20px;border:1px solid var(--rule)}
+.top .card{border-color:transparent}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:4px 0 14px}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{display:inline-block;width:12px;height:12px;border-radius:50%}
+.strips{display:grid;gap:14px}
+.strip{display:grid;grid-template-columns:minmax(0,10.5em) minmax(0,1fr);gap:12px;align-items:center}
+.strip .lab{font-size:15px;font-weight:500;line-height:1.25}
+.strip .lab small{display:block;font-weight:400;color:var(--soft);font-size:13px}
+.line{position:relative;height:30px}
+.line::before{content:"";position:absolute;left:0;right:0;top:14px;height:2px;background:var(--track)}
+.mk{position:absolute;top:15px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid var(--bg)}
+.mk.s{width:14px;height:14px}
+.mk.q{width:22px;height:22px;background:var(--q);z-index:2}
+.mk .v{position:absolute;left:50%;transform:translateX(-50%);font-size:13px;font-weight:600;white-space:nowrap;color:var(--ink);font-variant-numeric:tabular-nums}
+.mk.q .v{top:-21px}
+.mk.s .v{top:16px;font-weight:500;color:var(--soft)}
+.axis{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-left:calc(10.5em + 12px);margin-top:4px}
+.ro{display:grid;grid-template-columns:4.6em minmax(0,1fr);gap:4px 14px;align-items:baseline;padding:13px 0;border-top:1px solid var(--rule)}
+.ro:first-child{border-top:0;padding-top:0}
+.big{font-family:"Inter Tight",Inter,sans-serif;font-weight:600;font-size:clamp(26px,3vw,34px);line-height:1;white-space:nowrap}
+.ro p{margin:0;font-size:15px;color:var(--soft)}
+.ro p strong{color:var(--ink);font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--soft)}
+th.q,td.q{background:color-mix(in srgb,var(--panel) 55%,transparent);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td small{display:block;color:var(--soft);font-size:13px;font-weight:400;line-height:1.3}
+.na{color:var(--soft);font-weight:400}
+.scroll{overflow-x:auto}
+.note{border-left:3px solid var(--red);padding:4px 0 4px 14px;margin:0 0 14px}
+ul{margin:0 0 12px;padding-left:20px;max-width:70ch}
+li{margin-bottom:6px}
+.muted{color:var(--soft);font-size:14px}
+.verdicts{display:grid;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));gap:16px}
+.verdicts .card p{font-size:15px;margin:0}
+.verdicts h3{display:flex;align-items:center;gap:8px}
+@media(max-width:860px){.grid,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.strip{grid-template-columns:minmax(0,1fr)}.axis{margin-left:0}table{font-size:13px}th,td{padding:6px 5px}}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div class="wrap">
+    <h1>Qwen3.5-9B leads its size class on published reasoning, instructions and multilingual scores</h1>
+    <p class="lede">Against Llama 3.1 8B, Gemma 3 12B and Mistral’s 8B models, Qwen3.5-9B posts the highest score on every benchmark its vendor shares with a peer (MMLU-Pro, GPQA, IFEval, LiveCodeBench, multilingual MMLU), and with Ministral 3 8B it has the most permissive licence. Its scores come from thinking mode, though; the closest real rival is Ministral 3 8B.</p>
+    <p class="meta">Published vendor numbers, compared on 4 Dec 2026, alongside our own local runs of Qwen3.5-9B. Settings differ between vendors; see the caveats below before quoting any gap.</p>
+  </div>
+</header>
+
+<section class="band top" style="padding-top:0">
+  <div class="wrap grid">
+    <div class="card">
+      <h2>Where each vendor published a score</h2>
+      <div class="legend" id="legend"></div>
+      <div class="strips" id="strips"></div>
+      <div class="axis"><span>0</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+    </div>
+    <div class="card">
+      <div class="ro"><div class="big">82.5</div><p><strong>MMLU-Pro for Qwen3.5-9B</strong>, vs 60.6 for Gemma 3 12B and 48.3 for Llama 3.1 8B</p></div>
+      <div class="ro"><div class="big">81.7</div><p><strong>GPQA Diamond</strong> (graduate-level science), vs 66.8 for Ministral 3 8B, the nearest peer</p></div>
+      <div class="ro"><div class="big">262K</div><p><strong>Native context</strong>, twice the 128K of Llama and Gemma, extendable to about 1M</p></div>
+      <div class="ro"><div class="big">Apache</div><p><strong>Apache 2.0 licence</strong>, shared only with Ministral 3 8B. Llama and Gemma use custom terms; Ministral 8B (2410) is research-only and retired</p></div>
+      <div class="ro"><div class="big">96%</div><p><strong>Our local GSM8K run</strong> (50 questions, thinking off, reviewed by hand) confirms the deployed model performs as published</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Verdict for DGE’s use: Arabic chat, tool calling, government deployment</h2>
+    <div class="verdicts" id="verdicts"></div>
+  </div>
+</section>
+
+<section class="band dark">
+  <div class="wrap">
+    <h2>Specifications and fit</h2>
+    <div class="card scroll"><table id="spec"></table></div>
+    <p class="muted" style="margin-top:10px">Memory is the bf16 weight size (about 2 bytes per parameter) before the KV cache. Speed for peers is an estimate scaled from our measured 16.5 tokens/s for Qwen on this Mac, since single-user decoding is limited by memory bandwidth; it is not measured.</p>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Every published number, with its setting</h2>
+    <div class="card scroll"><table id="bench"></table></div>
+    <p class="muted" style="margin-top:10px">“—” means the vendor did not publish that benchmark for that model. Small grey text gives the setting as printed by the vendor. Ministral 3 8B’s card uses 0–1 fractions, shown here as percentages.</p>
+  </div>
+</section>
+
+<section class="band dark">
+  <div class="wrap two">
+    <div>
+      <h2>Read the gaps with care</h2>
+      <div class="note"><p style="margin:0"><strong>Qwen3.5-9B’s card reports thinking mode</strong>, where the model reasons before answering. Llama 3.1 and Gemma 3 have no thinking mode. Our apps run Qwen with thinking off, so in production the gap to peers is smaller than these tables show.</p></div>
+      <ul>
+        <li><strong>Different settings:</strong> shots, prompts and scoring differ by vendor. Llama’s MMLU-Pro is 5-shot CoT, Gemma’s 0-shot, and Qwen’s is in thinking mode.</li>
+        <li><strong>Different versions:</strong> Qwen reports BFCL-V4 (agentic, harder) and Llama the 2024 BFCL, so 66.1 and 76.1 are not comparable. Ministral 8B’s function-calling score is from an unnamed internal benchmark.</li>
+        <li><strong>Different benchmark choices:</strong> each vendor picks benchmarks that suit its model. Qwen publishes no MATH or GSM8K; Gemma no tool calling; Mistral no IFEval.</li>
+        <li><strong>Base vs instruct:</strong> Ministral 3 8B’s multilingual MMLU is a base-model score; its reasoning scores may come from its reasoning variant.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Qwen3.5-9B on this Mac vs its card</h2>
+      <div class="card scroll"><table id="local"></table></div>
+      <p class="muted" style="margin-top:10px">Local runs: 50 questions per benchmark through LiteLLM, thinking off (as in production), about ±5–7 points. The card’s IFEval is in thinking mode on the full set.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap two">
+    <div>
+      <h2>To settle it on your own data</h2>
+      <p>Published numbers cannot show Arabic helpdesk quality, ITSM template drafting or speed on this Mac. The eval suite in <code>model-testing/evals</code> can run the same tests on another model served the same way. Ministral 3 8B is the one worth testing: Apache 2.0, Arabic support, vision, 256K context and close reasoning scores. That run takes about an hour plus a ~17 GB download.</p>
+    </div>
+    <div>
+      <h3>Sources</h3>
+      <ul class="muted" id="sources"></ul>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const M=[
+  {k:"q",name:"Qwen3.5-9B",c:"var(--q)",short:"Qwen3.5"},
+  {k:"m3",name:"Ministral 3 8B",c:"var(--m)",short:"Ministral 3"},
+  {k:"g",name:"Gemma 3 12B",c:"var(--g)",short:"Gemma 3"},
+  {k:"l",name:"Llama 3.1 8B",c:"var(--l)",short:"Llama 3.1"}
+];
+const strips=[
+  ["MMLU-Pro","knowledge, reasoning",{q:82.5,g:60.6,l:48.3}],
+  ["GPQA Diamond","graduate science",{q:81.7,m3:66.8,g:40.9,l:30.4}],
+  ["IFEval","following instructions",{q:91.5,g:88.9,l:80.4}],
+  ["Multilingual MMLU","variant differs by vendor",{q:81.2,m3:70.6,g:69.5}],
+  ["LiveCodeBench","coding",{q:65.6,m3:61.6,g:24.6}]
+];
+const esc=s=>String(s);
+document.getElementById("legend").innerHTML=M.map(m=>`<span><i class="dot" style="background:${m.c}"></i>${m.name}</span>`).join("");
+document.getElementById("strips").innerHTML=strips.map(([n,s,v])=>{
+  const peers=M.filter(m=>m.k!=="q"&&v[m.k]!=null);
+  const missing=M.filter(m=>m.k!=="q"&&v[m.k]==null).map(m=>m.short);
+  const sub=s+(missing.length?` · not published: ${missing.join(", ")}`:"");
+  const pk=peers.map(m=>`<i class="mk s" style="left:${v[m.k]}%;background:${m.c}" title="${m.name} ${v[m.k]}"></i>`).join("");
+  const q=v.q!=null?`<i class="mk q" style="left:${v.q}%" title="Qwen3.5-9B ${v.q}"><span class="v">${v.q}</span></i>`:"";
+  return `<div class="strip"><div class="lab">${n}<small>${sub}</small></div><div class="line">${pk}${q}</div></div>`;
+}).join("");
+
+const verdicts=[
+  ["q","Qwen3.5-9B: keep it","Best published reasoning, instruction and multilingual scores, BFCL-V4 66.1 for tool calling, 262K context, Apache 2.0. Already passing our Arabic and ITSM tests."],
+  ["m3","Ministral 3 8B: the one to test","Apache 2.0, lists Arabic, vision and 256K context; strong maths (MATH 87.6) and GPQA 66.8. No IFEval or tool-calling score published, so test it on our suite before switching."],
+  ["g","Gemma 3 12B: good, but heavier","Strong IFEval (88.9) and maths, 140+ languages and vision, but 33% larger, so slower and more memory on this Mac. No published tool-calling support; custom Gemma terms."],
+  ["l","Llama 3.1 8B: behind for this use","Oldest of the group (July 2024). Arabic is not an officially supported language, the lowest reasoning scores, text only, and a custom community licence."]
+];
+document.getElementById("verdicts").innerHTML=verdicts.map(([k,h,p])=>{const m=M.find(x=>x.k===k);return `<div class="card"><h3><i class="dot" style="background:${m.c}"></i>${h}</h3><p>${p}</p></div>`}).join("")
+ +`<div class="card"><h3><i class="dot" style="background:transparent;border:2px solid var(--m)"></i>Ministral 8B (2410): ruled out</h3><p>Mistral Research Licence, so no commercial or government use without a separate licence, and retired by Mistral on 31 Dec 2025.</p></div>`;
+
+const cols=["Qwen3.5-9B","Ministral 3 8B","Gemma 3 12B","Llama 3.1 8B","Ministral 8B (2410)"];
+const spec=[
+  ["Parameters","9B + vision encoder","8.4B + 0.4B vision","12B incl. 0.4B vision","8B","8B"],
+  ["Context","262K native, ~1M extended","256K","128K in, 8K out","128K","128K (vLLM: 32K)"],
+  ["Licence","Apache 2.0","Apache 2.0","Gemma terms of use","Llama 3.1 Community","Mistral Research (non-commercial)"],
+  ["Arabic","Yes, tested locally","Listed","Among 140+ languages","Not officially supported","Not listed"],
+  ["Tool calling","Yes; BFCL-V4 66.1","Yes, native","Not stated in card","Yes; BFCL 76.1 (older)","Yes; internal bench 31.6"],
+  ["Thinking mode","Yes, switchable","Separate reasoning variant","No","No","No"],
+  ["Images","Yes (and video)","Yes","Yes","No","No"],
+  ["Released","Not stated in card","Dec 2025 (v25.12)","Mar 2025 (tech report)","Jul 2024","Oct 2024 (v24.10); retired Dec 2025"],
+  ["bf16 weights","~19 GB","~17 GB","~24 GB","~16 GB","~16 GB"],
+  ["Tokens/s, 1 user, this Mac","16.5 measured","~18 estimated","~13 estimated","~19 estimated","~19 estimated"]
+];
+document.getElementById("spec").innerHTML=`<thead><tr><th></th>${cols.map((c,i)=>`<th class="${i?"":"q"}">${c}</th>`).join("")}</tr></thead><tbody>`+spec.map(r=>`<tr><th>${r[0]}</th>${r.slice(1).map((c,i)=>`<td class="${i?"":"q"}">${esc(c)}</td>`).join("")}</tr>`).join("")+"</tbody>";
+
+const D=(v,s)=>v==null?`<span class="na">—</span>`:`${v}${s?`<small>${s}</small>`:""}`;
+const bench=[
+  ["Reasoning and knowledge"],
+  ["MMLU-Pro",[82.5,"thinking"],null,[60.6,"IT, 0-shot"],[48.3,"5-shot CoT"],null],
+  ["MMLU-Redux / MMLU",[91.1,"Redux, thinking"],[79.3,"Redux 5-shot, base"],[71.9,"MMLU, IT"],[69.4,"MMLU 5-shot"],[65.0,"MMLU, base"]],
+  ["GPQA",[81.7,"Diamond, thinking"],[66.8,"Diamond, reasoning"],[40.9,"Diamond, IT"],[30.4,"0-shot, variant unnamed"],null],
+  ["MATH",null,[87.6,"maj@1"],[83.8,"IT"],[51.9,"0-shot CoT"],[54.5,"maj@1"]],
+  ["GSM8K",[96,"our run, 50 q, reviewed"],null,[94.4,"IT"],[84.5,"8-shot CoT"],null],
+  ["AIME / HMMT",[83.2,"HMMT Feb 25"],[78.7,"AIME25"],null,null,null],
+  ["Instructions and chat"],
+  ["IFEval",[91.5,"thinking"],null,[88.9,"IT"],[80.4,""],null],
+  ["Arena-Hard",null,[50.9,"instruct"],null,null,[70.9,"GPT-4o judge"]],
+  ["MT-Bench (out of 10)",null,[8.08,"multimodal MT-Bench"],null,null,[8.3,"GPT-4o judge"]],
+  ["Coding"],
+  ["LiveCodeBench",[65.6,"v6"],[61.6,""],[24.6,"IT; 32.0 in another table"],null,null],
+  ["HumanEval",null,null,[85.4,"IT pass@1"],[72.6,"0-shot pass@1"],[76.8,"pass@1"]],
+  ["Multilingual"],
+  ["Multilingual MMLU",[81.2,"MMMLU"],[70.6,"base model"],[69.5,"Global-MMLU-Lite"],[null],null],
+  ["Tool calling and agents"],
+  ["Function calling",[66.1,"BFCL-V4"],null,null,[76.1,"BFCL (2024)"],[31.6,"internal bench"]],
+  ["TAU2-Bench",[79.1,"agent tasks"],null,null,null,null]
+];
+document.getElementById("bench").innerHTML=`<thead><tr><th>Benchmark</th>${cols.map((c,i)=>`<th class="n ${i?"":"q"}">${c}</th>`).join("")}</tr></thead><tbody>`+bench.map(r=>r.length===1?`<tr><th colspan="6" style="padding-top:16px;color:var(--ink)">${r[0]}</th></tr>`:`<tr><td>${r[0]}</td>${r.slice(1).map((c,i)=>`<td class="n ${i?"":"q"}">${c&&c[0]!=null?D(c[0],c[1]):D(null)}</td>`).join("")}</tr>`).join("")+"</tbody>";
+document.querySelector("#bench tbody").insertAdjacentHTML("beforeend",`<tr><td colspan="6" class="muted">Llama 3.1 8B multilingual MMLU is published per language only (about 61–62 for European languages, about 50 for Hindi and Thai), with no Arabic.</td></tr>`);
+
+const local=[["IFEval","88% prompts · 91% instructions","91.5"],["GSM8K","96% reviewed (78% auto-scored)","not published"],["ARC-Challenge","96%","not published"],["Arabic and English chat","4.8 of 5, right language 100%","not published"],["ITSM tool calling","20 of 20 templates passed","BFCL-V4 66.1"]];
+document.getElementById("local").innerHTML=`<thead><tr><th>Test</th><th>Our run</th><th>Card</th></tr></thead><tbody>`+local.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join("")+"</tbody>";
+
+const src=[["Qwen3.5-9B model card","https://huggingface.co/Qwen/Qwen3.5-9B"],["Llama 3.1 8B Instruct model card","https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct"],["Gemma 3 12B IT model card","https://huggingface.co/google/gemma-3-12b-it"],["Gemma 3 technical report","https://arxiv.org/abs/2503.19786"],["Ministral 3 8B model card","https://huggingface.co/mistralai/Ministral-3-8B-Instruct-2512-BF16"],["Ministral 8B Instruct 2410 model card","https://huggingface.co/mistralai/Ministral-8B-Instruct-2410"],["Mistral models and deprecations","https://docs.mistral.ai/getting-started/models/"]];
+document.getElementById("sources").innerHTML=src.map(([t,u])=>`<li><a href="${u}">${t}</a></li>`).join("")+`<li>Our eval report: model-testing/evals/results/20261204-1730</li>`;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+# Qwen3-Embedding-0.6B served by vLLM (CPU build) as an OpenAI-compatible /v1/embeddings API.
+#   in-cluster: http://vllm-qwen3-embedding.llm.svc.cluster.local:8000/v1   model "qwen3-embedding-0.6b"
+#   apps should call it through LiteLLM instead: http://litellm.llm.svc.cluster.local:4000/v1
+# 1024-dim vectors, normalised; up to 8192 tokens per input (MAX_MODEL_LEN).
+# The image is multi-arch (arm64 for kind on the Mac, amd64 for AKS).
+# Bearer key: VLLM_API_KEY from litellm-secrets (same key as the chat model).
+# Weights are staged into the PVC (local/deploy-embedding.sh) and served offline: the pod
+# never calls huggingface.co (blocked on AKS; the TLS proxy breaks it on the Mac).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: models-qwen3-embedding
+  namespace: llm
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-qwen3-embedding
+  namespace: llm
+  labels:
+    app: vllm-qwen3-embedding
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate                       # RWO cache volume
+  selector:
+    matchLabels:
+      app: vllm-qwen3-embedding
+  template:
+    metadata:
+      labels:
+        app: vllm-qwen3-embedding
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai-cpu:v0.35.0
+          args:
+            - /models/Qwen3-Embedding-0.6B
+            - --served-model-name=qwen3-embedding-0.6b
+            - --runner=pooling
+            - --host=0.0.0.0
+            - --port=8000
+            - --max-model-len=8192
+            - --dtype=float32                 # fp32: Apple M1-class CPUs have no bf16
+            - --enforce-eager                 # skip torch.compile warm-up (slow on CPU)
+          env:
+            - name: VLLM_API_KEY
+              valueFrom: { secretKeyRef: { name: litellm-secrets, key: VLLM_API_KEY } }
+            - { name: HF_HUB_OFFLINE, value: "1" }
+            - { name: TRANSFORMERS_OFFLINE, value: "1" }
+            - { name: VLLM_CPU_KVCACHE_SPACE, value: "2" }    # GiB; one 8192-token fp32 sequence needs 1.75
+          ports:
+            - { name: http, containerPort: 8000 }
+          resources:
+            requests: { cpu: "1", memory: 4Gi }
+            limits: { cpu: "4", memory: 8Gi }     # ~4 GiB weights (fp32) + runtime
+          startupProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            periodSeconds: 30
+          volumeMounts:
+            - { name: models, mountPath: /models, readOnly: true }
+            - { name: dshm, mountPath: /dev/shm }
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: models-qwen3-embedding
+        - name: dshm
+          emptyDir: { medium: Memory, sizeLimit: 1Gi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-qwen3-embedding
+  namespace: llm
+  labels:
+    app: vllm-qwen3-embedding
+spec:
+  selector:
+    app: vllm-qwen3-embedding
+  ports:
+    - { name: http, port: 8000, targetPort: http }
