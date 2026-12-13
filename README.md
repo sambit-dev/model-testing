@@ -107,29 +107,22 @@ A second vLLM, the CPU build (`vllm/vllm-openai-cpu:v0.35.0`, multi-arch), runs 
 - Direct (no gateway): `http://vllm-qwen3-embedding.llm.svc.cluster.local:8000/v1`, bearer `VLLM_API_KEY`.
 - The existing app keys (`open-webui`, `itsm-assistant`, `evals`) are allowed both models.
 - **Weights are served offline from the PVC.** The pod's Python rejects the corporate TLS proxy's root CA (strict X.509: "CA cert does not include key usage extension"), so it can't download from Hugging Face. On AKS huggingface.co is blocked anyway, so stage the weights the same way (or from blob storage).
-- Resources: fp32 (~4 GiB weights; Apple M1-class CPUs have no bf16), 2 GiB KV cache (`VLLM_CPU_KVCACHE_SPACE`), memory limit 8 GiB, `--enforce-eager` (skips the slow CPU torch.compile warm-up). With everything deployed the 16 GB Colima VM is nearly full: scale this deployment to 0 when it isn't needed, or give Colima more memory.
+- Resources: fp32 (~4 GiB weights; Apple M1-class CPUs have no bf16), 2 GiB KV cache (`VLLM_CPU_KVCACHE_SPACE`), memory limit 10 GiB (8 GiB was OOM-killed at start-up), `--enforce-eager` (skips the slow CPU torch.compile warm-up). With everything deployed the 16 GB Colima VM is nearly full: scale this deployment to 0 when it isn't needed, or give Colima more memory.
 
-## RAG for the chatbot (document search), local
-A separate RAG service gives the chatbot your documents. It runs as two pods in namespace `llm` (`k8s/rag/rag.yaml`, code in `rag/`):
+## Documents in the chatbot (RAG), local
+Users upload documents in the chat itself and ask about them. This is Open WebUI's built-in RAG, wired to the local stack:
 
 ```
-Upload page :3002 / API ─> rag-api (FastAPI) ─ extract (PDF/DOCX/TXT/MD/CSV/HTML) ─ chunk ~1000 chars
-                               │  embeddings: LiteLLM key rag-service ─> qwen3-embedding-0.6b
-                               └─ vectors + text ─> rag-qdrant (Qdrant, 1024-dim cosine, PVC)
-Open WebUI ─ tool "Document search" (server:rag) ─> rag-api /search  ─> passages with file + page
+Open WebUI ─ paperclip / Workspace > Knowledge ─> extract + chunk (1000 chars, 100 overlap)
+                 │  embeddings: LiteLLM key open-webui ─> qwen3-embedding-0.6b (traced in Langfuse)
+                 └─ vectors ─> rag-qdrant (Qdrant, k8s/qdrant/qdrant.yaml, PVC; collections open-webui_*)
+question ─> top 5 passages ─> qwen3.5-9b answers with [n] citations
 ```
-```bash
-./local/deploy-rag.sh   # build image, LiteLLM key, deploy both pods, register the tool in Open WebUI, smoke test
-./local/open-rag.sh     # upload / list / delete / test search: http://localhost:3002 (key: local/.secrets/rag-api-key)
-./evals/rag.sh          # RAG evals (below)
-```
-- **In the chat:** "Document search" is on by default for `qwen3.5-9b`, next to web search. The model calls `search_documents` when a question may be answered by internal documents, and answers from the returned passages. Toggle it under the chat box (the tools icon).
-- **Embedding:** documents are embedded as-is (prefixed with their file name); queries get the Qwen3-Embedding instruction prefix (`Instruct: …\nQuery: `), which works across English and Arabic. Passages scoring below `MIN_SCORE` (0.30 cosine) are dropped, so off-topic questions return nothing and the model says the documents don't cover it.
-- **API** (bearer `RAG_API_KEY`): `POST /documents` (multipart `files`), `POST /documents/text`, `GET /documents`, `DELETE /documents/{id}`, `POST /search`, `POST /answer` (retrieve + Qwen with numbered citations, for apps that want a ready answer). In cluster: `http://rag-api.llm.svc.cluster.local:8000`, docs at `/docs`.
-- Re-uploading an identical file is a no-op (SHA-256). PDFs need a text layer: scanned PDFs belong in DocAI, which OCRs them.
-- Open WebUI's own file attachments (the paperclip) still use its built-in RAG; the knowledge base for everyone lives in the RAG service.
-
-**RAG evals** (`evals/rag.sh`, ~25 min): indexes a fictional test corpus (`evals/data/rag_corpus`: 7 policies in Markdown, one in Arabic, a 4-page PDF and a DOCX built at run time, plus the three repos' READMEs as distractors) and 36 questions (`evals/data/rag_qa.jsonl`: English, Arabic, cross-language, PDF pages, two-document, and 4 that the documents don't answer). It measures retrieval (hit@k, MRR, PDF page), `/answer`, and the real chatbot flow through Open WebUI (tool-call rate, correctness by keyword and by Qwen as judge, citations, abstention, latency). The corpus stays indexed afterwards; delete it on the upload page if you don't want it.
+- **One-off document:** attach it with the paperclip / **+** next to the message box, then ask.
+- **Shared collection:** create it under **Workspace > Knowledge**, upload files, then type `#` in any chat to pick it.
+- Set up by `./local/open-ui.sh`: it deploys Qdrant, sets `VECTOR_DB=qdrant` (env, `k8s/local/open-webui.yaml`) and applies the embedding/retrieval settings through the admin API. When the embedding model changes, or Qdrant has no `open-webui` collections yet, it re-indexes Knowledge; files attached directly in older chats must be re-attached.
+- Uploads fail with "processing failed" when the embedding pod (`vllm-qwen3-embedding`) isn't ready.
+- `evals/data/rag_corpus` (fictional policies, one in Arabic) and `evals/data/rag_qa.jsonl` (36 questions) are test material: upload the corpus into a Knowledge collection to try it.
 
 ## Gmail plugin for the chatbot, local
 A separate pod (`gmail-api`, code in `gmail/`, `k8s/gmail/gmail.yaml`) that Open WebUI uses as the tool server **Gmail** (`server:gmail`). Each Open WebUI user connects **their own** Gmail through Google OAuth.
@@ -143,6 +136,26 @@ A separate pod (`gmail-api`, code in `gmail/`, `k8s/gmail/gmail.yaml`) that Open
 ./local/deploy-gmail.sh   # tests (mock Google), build, deploy, register the tool in Open WebUI
 ./local/open-gmail.sh     # keep running: serves the Google sign-in return and send-confirmation pages on :3003
 ```
+
+## Bank database for the chatbot (Postgres + MCP), local
+A demo bank database the chatbot can query in plain language, through an MCP server. Two pods in namespace `llm` (`k8s/bankdb/bankdb.yaml`, code in `bankdb/`):
+
+```
+chat question ─> Qwen ─ tool calls ─> Open WebUI ─ MCP (Streamable HTTP, bearer key) ─> bank-mcp :8000/mcp
+                                                       list_tables / describe_table / run_query
+                                                                         │ role mcp_reader (read-only)
+                                                                         └─> bank-postgres (PostgreSQL 17, schema bank)
+```
+```bash
+./local/deploy-bankdb.sh            # build + unit tests, secrets, deploy both pods, register the tool, smoke test
+./local/deploy-bankdb.sh --reseed   # delete the database volume and rebuild the data
+```
+- **In the chat:** switch on **Bank database** under the message box (tools icon), then ask, e.g. *"Which 3 branches hold the most money in AED accounts?"*. The model looks up the tables and columns, writes one SELECT, and answers from the rows. `qwen3.5-9b-fast` answers in ~20–40 s; the thinking model is slower.
+- **Data** (`bankdb/sql`, fictional, fixed random seed): 12 branches, 1,000 customers, ~1,840 accounts, ~50,000 transactions over the last 12 months (relative to when the database was created), ~1,440 cards, ~355 loans. Emails use example.com and phone numbers the unassigned 000 block. Balances aren't reconciled with transactions.
+- **Read-only, enforced by Postgres:** the MCP server connects as `mcp_reader`, which has SELECT on schema `bank` only (no other schema, no CREATE, no temp tables). Every transaction is read-only, and statements time out after 15 s. The server also accepts one SELECT/WITH statement per call, returns at most 500 rows (default 100), and logs each query with its duration. Postgres errors go back to the model so it can fix its SQL.
+- **MCP server** (`bankdb/mcp`, official `mcp` SDK 2.3.0, same as Open WebUI's client): stateless Streamable HTTP at `/mcp`, `Authorization: Bearer <local/.secrets/bankdb-mcp-key>`, host-header allow-list; `/healthz` is open. Registered in Open WebUI as tool server type *MCP* (`server:mcp:bankdb`), available to every user, off by default. Other MCP clients in the cluster can use the same URL and key.
+- **Via the API:** Open WebUI runs MCP tool calls only for messages that belong to a saved chat (`chat_id` + message `id`, as the UI sends), not for a bare `/api/chat/completions` call.
+- Secrets (generated, `local/.secrets`): `bankdb-admin-password` (owner `bank_admin`), `bankdb-reader-password`, `bankdb-mcp-key`. The init scripts run only on an empty volume: use `--reseed` after changing `bankdb/sql`.
 
 ## Evals
 `evals/` measures the local model through LiteLLM (virtual key `evals`, traces tagged `app:evals`):

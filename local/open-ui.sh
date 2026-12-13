@@ -35,6 +35,9 @@ $K create configmap ca-bundle --from-file=ca-bundle.pem="$BUNDLE" \
   --dry-run=client -o yaml | $K apply -f -
 rm -f "$BUNDLE"
 
+# Vector store for documents uploaded in chats / Knowledge.
+$K apply -f k8s/qdrant/qdrant.yaml
+$K rollout status statefulset/rag-qdrant --timeout=5m
 $K apply -f k8s/local/open-webui.yaml
 
 echo ">> Waiting for Open WebUI (first run pulls a ~2 GB image)..."
@@ -76,6 +79,13 @@ conn.update({"ENABLE_OPENAI_API": True, "OPENAI_API_BASE_URLS": [LITELLM_URL],
 call("/openai/config/update", conn, token)
 print(f"   model connection: {LITELLM_URL} (LiteLLM key open-webui)")
 
+# Background tasks (title, tags, follow-ups, search/retrieval queries) on the no-thinking
+# alias: with thinking on, each took minutes and queued ahead of the next message.
+tasks = call("/tasks/config", token=token)
+tasks.update({"TASK_MODEL_EXTERNAL": "qwen3.5-9b-fast", "TASK_MODEL": "qwen3.5-9b-fast"})
+call("/tasks/config/update", tasks, token)
+print("   background tasks: qwen3.5-9b-fast (thinking off)")
+
 admin = call("/auths/admin/config", token=token)
 admin.update({"ENABLE_SIGNUP": False, "WEBUI_URL": "http://localhost:3000"})
 call("/auths/admin/config", admin, token)
@@ -87,12 +97,43 @@ call("/retrieval/config/update", {"web": {
     "WEB_SEARCH_RESULT_COUNT": 5,
 }}, token)
 
+# The former rag-api "Document search" tool server (server:rag) was removed: drop it if present.
+ts = call("/configs/tool_servers", token=token)["TOOL_SERVER_CONNECTIONS"]
+kept = [c for c in ts if (c.get("info") or {}).get("id") != "rag"]
+if len(kept) != len(ts):
+    call("/configs/tool_servers", {"TOOL_SERVER_CONNECTIONS": kept}, token)
+    print("   removed old tool server 'Document search' (server:rag)")
+
 models = call("/configs/models", token=token)
 meta = models.get("DEFAULT_MODEL_METADATA") or {}
+if "server:rag" in (meta.get("toolIds") or []):
+    meta["toolIds"] = [t for t in meta["toolIds"] if t != "server:rag"]
 meta["capabilities"] = {**(meta.get("capabilities") or {}), "web_search": True}
 meta["defaultFeatureIds"] = sorted(set(meta.get("defaultFeatureIds") or []) | {"web_search"})
 models["DEFAULT_MODEL_METADATA"] = meta
 call("/configs/models", models, token)
+
+# Documents in the chat (paperclip / Workspace > Knowledge): embed with Qwen3-Embedding
+# through LiteLLM (multilingual, traced in Langfuse) instead of the built-in English-only
+# MiniLM. Changing the model invalidates stored vectors, so Knowledge is re-indexed then.
+EMBED_MODEL = "qwen3-embedding-0.6b"
+emb = call("/retrieval/embedding", token=token)
+changed = (emb.get("RAG_EMBEDDING_ENGINE"), emb.get("RAG_EMBEDDING_MODEL")) != ("openai", EMBED_MODEL)
+# Also re-index when Qdrant holds none of Open WebUI's collections yet (e.g. after moving off Chroma).
+with urllib.request.urlopen("http://rag-qdrant.llm.svc.cluster.local:6333/collections", timeout=30) as r:
+    changed |= not any(c["name"].startswith("open-webui") for c in json.load(r)["result"]["collections"])
+call("/retrieval/embedding/update", {
+    "RAG_EMBEDDING_ENGINE": "openai",
+    "RAG_EMBEDDING_MODEL": EMBED_MODEL,
+    "RAG_EMBEDDING_BATCH_SIZE": 16,
+    "ENABLE_ASYNC_EMBEDDING": True,
+    "openai_config": {"url": LITELLM_URL, "key": LITELLM_KEY},
+}, token)
+call("/retrieval/config/update", {"TOP_K": 5, "CHUNK_SIZE": 1000, "CHUNK_OVERLAP": 100}, token)
+if changed:
+    call("/knowledge/reindex", {}, token)
+    print("   embedding model changed: Knowledge re-indexed (re-attach files in older chats)")
+print(f"   chat documents: embeddings {EMBED_MODEL} via LiteLLM, top-k 5, chunks 1000/100")
 
 web = call("/retrieval/config", token=token)["web"]
 print(f"   web search: {web['ENABLE_WEB_SEARCH']}, engine: {web['WEB_SEARCH_ENGINE']}, "
