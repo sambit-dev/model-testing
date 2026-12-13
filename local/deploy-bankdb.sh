@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deploys the demo bank database and its MCP server (k8s/bankdb/bankdb.yaml) and registers the MCP
 # server in Open WebUI as the tool server "Bank database" (tool id server:mcp:bankdb; available to
-# every user, off by default: switch it on per chat under the chat box).
+# every user, on by default in new chats: switch it off per chat under the chat box).
 #   bank-postgres  PostgreSQL 17, fictional bank data from bankdb/sql (created on first start only)
 #   bank-mcp       MCP server (bankdb/mcp): list_tables, describe_table, run_query, as read-only mcp_reader
 # Secrets in local/.secrets (generated once): bankdb-admin-password, bankdb-reader-password, bankdb-mcp-key.
@@ -89,6 +89,14 @@ conns = [c for c in call("/configs/tool_servers", token=token)["TOOL_SERVER_CONN
 call("/configs/tool_servers", {"TOOL_SERVER_CONNECTIONS": conns}, token)
 ok = call("/configs/tool_servers/verify", BANK, token)
 print(f"   tool server:mcp:bankdb -> verify: {ok.get('status', ok)}")
+
+# On by default in new chats (users can switch it off per chat under the message box).
+models = call("/configs/models", token=token)
+meta = models.get("DEFAULT_MODEL_METADATA") or {}
+meta["toolIds"] = sorted(set(meta.get("toolIds") or []) | {"server:mcp:bankdb"})
+models["DEFAULT_MODEL_METADATA"] = meta
+call("/configs/models", models, token)
+print(f"   default tools: {meta['toolIds']}")
 PY
 } | k exec -i deploy/open-webui -- python3 -
 
@@ -112,4 +120,4 @@ async def main():
                 print("   write refused:", r.is_error)
 asyncio.run(main())
 PY
-echo ">> Done. In a chat: switch on 'Bank database' (tools icon under the message box) and ask a question."
+echo ">> Done. New chats start with 'Bank database' on: just ask a question."
