@@ -24,6 +24,20 @@ data:
           max_input_tokens: 32768
           supports_function_calling: true
           supports_reasoning: true
+      # Same model with thinking off: Open WebUI's background tasks (titles, tags, follow-ups,
+      # search/retrieval queries) use it, and users can pick it for quick answers. With thinking
+      # on, each task produced 2.5k-4.7k reasoning tokens (~3-5 min at ~16 tok/s) per message.
+      - model_name: qwen3.5-9b-fast
+        litellm_params:
+          model: hosted_vllm/qwen3.5-9b
+          api_base: http://vllm-qwen35-9b.llm.svc.cluster.local:8000/v1
+          api_key: os.environ/VLLM_API_KEY
+          timeout: 600
+          extra_body:
+            chat_template_kwargs: { enable_thinking: false }
+        model_info:
+          max_input_tokens: 32768
+          supports_function_calling: true
       - model_name: qwen3-embedding-0.6b           # POST /v1/embeddings; 1024-dim vectors
         litellm_params:
           model: hosted_vllm/qwen3-embedding-0.6b

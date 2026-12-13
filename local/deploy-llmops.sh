@@ -93,7 +93,7 @@ def call(path, body=None):
     req.add_header("Content-Type", "application/json")
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.load(r)
-MODELS = ["qwen3.5-9b", "qwen3-embedding-0.6b"]
+MODELS = ["qwen3.5-9b", "qwen3.5-9b-fast", "qwen3-embedding-0.6b"]
 try:
     info = call("/key/info?key=" + key)["info"]
     if sorted(info.get("models") or []) != sorted(MODELS):

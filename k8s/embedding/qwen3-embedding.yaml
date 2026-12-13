@@ -58,7 +58,7 @@ spec:
             - { name: http, containerPort: 8000 }
           resources:
             requests: { cpu: "1", memory: 4Gi }
-            limits: { cpu: "4", memory: 8Gi }     # ~4 GiB weights (fp32) + runtime
+            limits: { cpu: "4", memory: 10Gi }    # ~4 GiB weights (fp32) + 2 GiB KV + runtime; 8Gi OOM-killed at start-up
           startupProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 10

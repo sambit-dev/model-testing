@@ -1,0 +1,143 @@
+# Demo bank database for the chatbot (namespace llm), two pods:
+#   bank-postgres  PostgreSQL 17 with a fictional bank (schema "bank": branches, customers, accounts,
+#                  transactions, cards, loans). Created on first start from ConfigMap bankdb-init
+#                  (bankdb/sql/*): schema, seed data, read-only role mcp_reader.
+#   bank-mcp       MCP server (bankdb/mcp, Streamable HTTP at /mcp, bearer key) with the tools
+#                  list_tables, describe_table, run_query, connected as mcp_reader.
+# Open WebUI uses it as the tool server "Bank database" (server:mcp:bankdb).
+# Secrets (created by local/deploy-bankdb.sh): bankdb-secrets: POSTGRES_PASSWORD (owner bank_admin),
+# MCP_READER_PASSWORD, MCP_API_KEY.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: bank-postgres
+  namespace: llm
+  labels:
+    app: bank-postgres
+spec:
+  serviceName: bank-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bank-postgres
+  template:
+    metadata:
+      labels:
+        app: bank-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine         # same image as litellm-postgres, already on the node
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - { name: POSTGRES_USER, value: bank_admin }
+            - { name: POSTGRES_DB, value: bank }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: bankdb-secrets, key: POSTGRES_PASSWORD } }
+            - name: MCP_READER_PASSWORD
+              valueFrom: { secretKeyRef: { name: bankdb-secrets, key: MCP_READER_PASSWORD } }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 1Gi }
+          readinessProbe:
+            exec: { command: ["pg_isready", "-U", "bank_admin", "-d", "bank"] }
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: ["pg_isready", "-U", "bank_admin", "-d", "bank"] }
+            periodSeconds: 20
+            failureThreshold: 6
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: init
+          configMap:
+            name: bankdb-init
+            defaultMode: 0755
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: standard
+        resources:
+          requests:
+            storage: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-postgres
+  namespace: llm
+spec:
+  selector:
+    app: bank-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bank-mcp
+  namespace: llm
+  labels:
+    app: bank-mcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bank-mcp
+  template:
+    metadata:
+      labels:
+        app: bank-mcp
+    spec:
+      containers:
+        - name: bank-mcp
+          image: bank-mcp:0.1.0             # built, tested and kind-loaded by local/deploy-bankdb.sh
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - { name: PGHOST, value: bank-postgres.llm.svc.cluster.local }
+            - { name: PGPORT, value: "5432" }
+            - { name: PGDATABASE, value: bank }
+            - { name: PGUSER, value: mcp_reader }
+            - name: PGPASSWORD
+              valueFrom: { secretKeyRef: { name: bankdb-secrets, key: MCP_READER_PASSWORD } }
+            - name: MCP_API_KEY
+              valueFrom: { secretKeyRef: { name: bankdb-secrets, key: MCP_API_KEY } }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 384Mi }
+          readinessProbe:                   # includes a SELECT 1 as mcp_reader
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:                    # process only: a database outage shouldn't restart it
+            tcpSocket: { port: http }
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-mcp
+  namespace: llm
+spec:
+  selector:
+    app: bank-mcp
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

@@ -56,6 +56,27 @@ spec:
               value: "True"
             - name: FORWARD_SESSION_INFO_HEADER_CHAT_ID
               value: X-LiteLLM-Session-Id
+            # Documents in the chat (paperclip / Workspace > Knowledge): vectors in Qdrant
+            # (k8s/qdrant), collections prefixed "open-webui". Read from env on every start.
+            - name: VECTOR_DB
+              value: qdrant
+            - name: QDRANT_URI
+              value: http://rag-qdrant.llm.svc.cluster.local:6333
+            # Embeddings from Qwen3-Embedding through LiteLLM.
+            # Seeds a fresh database only; local/open-ui.sh applies it to an existing one.
+            - name: RAG_EMBEDDING_ENGINE
+              value: openai
+            - name: RAG_EMBEDDING_MODEL
+              value: qwen3-embedding-0.6b
+            - name: RAG_OPENAI_API_BASE_URL
+              value: http://litellm.llm.svc.cluster.local:4000/v1
+            - name: RAG_OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: open-webui-litellm
+                  key: LITELLM_API_KEY
+            - name: RAG_TOP_K
+              value: "5"
             - name: ENABLE_OLLAMA_API
               value: "False"
             - name: WEBUI_AUTH
@@ -69,6 +90,11 @@ spec:
                   key: WEBUI_SECRET_KEY
             - name: DEFAULT_MODELS
               value: qwen3.5-9b
+            # Background tasks (title, tags, follow-ups, search/retrieval queries) on the
+            # no-thinking alias (LiteLLM): seconds instead of minutes per message.
+            # Seeds a fresh database only; local/open-ui.sh applies it to an existing one.
+            - name: TASK_MODEL_EXTERNAL
+              value: qwen3.5-9b-fast
             # Web search: the model gets search_web/fetch_url tools (native tool calling)
             # and decides per question whether to use them. These env values only seed a
             # fresh database; local/open-ui.sh applies the same settings to an existing one.
