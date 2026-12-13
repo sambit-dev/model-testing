@@ -132,9 +132,9 @@ All components run in namespace `llm` of the kind cluster `llm-local` (Colima VM
 - **Why:** Model-written SQL can't be trusted; text checks alone are bypassable. Verified that INSERT, UPDATE, CREATE, a DELETE inside a WITH, and turning read-only off then writing are all refused by Postgres.
 - **Status:** In place.
 
-### D17. Integrations are available to all users but off by default per chat
-- **Decision:** Gmail and Bank database are enabled for every user; each chat switches them on under the message box (tools icon). Web search is on by default.
-- **Why:** Each enabled tool adds its descriptions to every prompt (slower on the 9B model) and could be called when not needed.
+### D17. Integrations are available to all users; only Bank database starts on in a chat
+- **Decision:** Gmail and Bank database are enabled for every user. Bank database is **on by default** in new chats (`DEFAULT_MODEL_METADATA.toolIds`, set by `local/deploy-bankdb.sh`); Gmail stays off until a chat switches it on under the message box (tools icon). Web search is on by default. Any of them can be switched off per chat.
+- **Why:** Bank database was turned on by default at the user's request (2026-12-13), so questions about the bank work without a click. The cost: its tool descriptions are added to every prompt (slightly slower on the 9B model) and the model may query the database when it doesn't need to. Gmail stays off because it can't connect (D13).
 
 ---
 
